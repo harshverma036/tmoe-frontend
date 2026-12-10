@@ -501,13 +501,13 @@ function DeliverableRow({
       d.submitted_url &&
       role !== UserRole.BRAND ? (
         <p className="text-muted-foreground text-xs">
-          Fetching article details from RSS feed…
+          Fetching article details…
         </p>
       ) : null}
 
       {d.metadata_status === "FAILED" && role !== UserRole.BRAND ? (
         <p className="text-muted-foreground text-xs">
-          Could not load metadata from feed — link is still recorded.
+          Could not load article details — link is still recorded.
         </p>
       ) : null}
 
