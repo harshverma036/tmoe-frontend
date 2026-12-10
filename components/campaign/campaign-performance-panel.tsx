@@ -15,6 +15,7 @@ import {
 import {
   AGODA_BASIS_HELP,
   AGODA_BASIS_TABS,
+  AgodaCountryCards,
   AgodaReportBody,
 } from "@/components/agoda/agoda-report-body"
 import {
@@ -51,6 +52,7 @@ import { apiMessage, formatDate, formatInt, formatRange } from "@/lib/agoda-form
 import type { AgodaBookingsParams, AgodaDateBasis } from "@/lib/api/agoda"
 import {
   campaignPerformanceQueryKey,
+  fetchCampaignAgodaCountries,
   fetchCampaignAgodaBookings,
   fetchCampaignAgodaReport,
   fetchCampaignImpact,
@@ -61,12 +63,6 @@ import {
 import type { Campaign } from "@/lib/campaign.types"
 import { UserRole } from "@/lib/dashboard-nav"
 import type { ReportDateRange } from "@/lib/report-date-range"
-
-/** Campaigns whose Agoda country cards show a single country. */
-const AGODA_COUNTRY_BY_CAMPAIGN: Record<string, { name: string; code: string }> = {
-  // Gulf News x Agoda
-  "224d185b-0481-4947-8c67-344a4289d319": { name: "United Arab Emirates", code: "AE" },
-}
 
 type Props = {
   campaign: Campaign
@@ -84,6 +80,7 @@ const ALL_SITES = "all"
  * (content traffic from its sheets, Agoda bookings, Impact.com); publishers see the notice.
  */
 export function CampaignPerformancePanel({ campaign, role, hideAgoda = false }: Props) {
+  if (role === UserRole.PUBLISHER) return <PublisherPerformance campaign={campaign} />
   const canSeeReports = role === UserRole.ADMIN || role === UserRole.BRAND
   if (!canSeeReports) return <PendingPerformance campaign={campaign} />
   return (
@@ -323,7 +320,6 @@ function PerformanceReports({
             fetchCampaignAgodaBookings(campaignId, params)
           }
           scopeKey={`campaign:${campaignId}`}
-          onlyCountry={AGODA_COUNTRY_BY_CAMPAIGN[campaignId]}
         />
       )
     }
@@ -463,6 +459,98 @@ function SectionIcon({ section }: { section: Section }) {
   const Icon =
     section === "agoda" ? BedDouble : section === "impact" ? BarChart3 : FileChartColumn
   return <Icon className="size-3.5 shrink-0" aria-hidden />
+}
+
+/**
+ * A publisher's Performance tab. Some campaigns show their publisher one country's Agoda
+ * destination, city and booker cards; the rest (a 404 from the API) show the pending notice.
+ */
+function PublisherPerformance({ campaign }: { campaign: Campaign }) {
+  const campaignDates = campaignRange(
+    campaign.start_date?.slice(0, 10) ?? null,
+    campaign.end_date?.slice(0, 10) ?? null,
+  )
+  const [preset, setPreset] = useState<CampaignRangePreset>(
+    campaignDates ? "campaign" : "last_30_days",
+  )
+  const [range, setRange] = useState<ReportDateRange>(() =>
+    campaignPresetRange(campaignDates ? "campaign" : "last_30_days", campaignDates),
+  )
+  const query = useQuery({
+    queryKey: [...campaignPerformanceQueryKey(campaign.id), "agoda-countries", range],
+    queryFn: () => fetchCampaignAgodaCountries(campaign.id, range),
+    keepPreviousData: true,
+    staleTime: 0,
+    retry: false,
+  })
+  const report = query.data
+
+  if (query.isError && !report) {
+    const status = (query.error as { response?: { status?: number } })?.response?.status
+    if (status === 404 || status === 403) return <PendingPerformance campaign={campaign} />
+    return (
+      <ErrorCard
+        title="Could not load performance"
+        message={apiMessage(query.error, "Check your connection and try again.")}
+        onRetry={() => query.refetch()}
+      />
+    )
+  }
+  if (!report) return <LoadingSkeleton className="h-64 w-full" />
+
+  const empty =
+    report.by_destination_country.length === 0 && report.by_origin_country.length === 0
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card className="py-4">
+        <CardContent className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <div className="space-y-1">
+            <p className="text-sm font-medium">Agoda bookings · {report.country.name}</p>
+            <p className="text-xs text-muted-foreground">
+              Showing {formatRange(range.start_date, range.end_date)}, by booking date
+            </p>
+          </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <CampaignRangeFilter
+              value={range}
+              onChange={setRange}
+              preset={preset}
+              onPresetChange={setPreset}
+              campaignDates={campaignDates}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2"
+              onClick={() => query.refetch()}
+              disabled={query.isFetching}
+            >
+              <RefreshCw className={`size-4 ${query.isFetching ? "animate-spin" : ""}`} />
+              Refresh
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {empty ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">
+              No {report.country.name} bookings in{" "}
+              {formatRange(range.start_date, range.end_date)}
+            </CardTitle>
+            <CardDescription>Try another date range.</CardDescription>
+          </CardHeader>
+        </Card>
+      ) : (
+        <AgodaCountryCards
+          report={report}
+          citiesDescription={`The most-booked cities in ${report.country.name}.`}
+        />
+      )}
+    </div>
+  )
 }
 
 /** For publishers, and for campaigns whose brand has no report yet. */

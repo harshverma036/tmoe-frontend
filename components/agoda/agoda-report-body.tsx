@@ -103,12 +103,9 @@ export function AgodaReportBody({
   countries,
   fetchBookings,
   scopeKey,
-  onlyCountry,
 }: {
   report: AgodaReport
   countries: { name: string; bookings: number }[]
-  /** Limit the destination and booker country cards to one country (name + ISO code). */
-  onlyCountry?: { name: string; code: string }
   /** Passed to the bookings table; the admin Agoda API when absent. */
   fetchBookings?: (params: AgodaBookingsParams) => Promise<Paged<AgodaBooking>>
   scopeKey?: string
@@ -169,39 +166,7 @@ export function AgodaReportBody({
         </Card>
       </div>
 
-      <div className="grid gap-6 xl:grid-cols-3">
-        <BreakdownCard
-          title="Destination countries"
-          description="Where guests are staying."
-          rows={report.by_destination_country.map((row) => ({
-            key: row.name,
-            label: row.name,
-            metrics: row,
-          }))}
-          only={onlyCountry ? (row) => row.key === onlyCountry.name : undefined}
-        />
-        <BreakdownCard
-          title="Top cities"
-          description="The 15 most-booked destination cities."
-          rows={report.by_destination_city.map((row) => ({
-            key: `${row.name}-${row.country}`,
-            label: row.name,
-            sublabel: row.country,
-            metrics: row,
-          }))}
-        />
-        <BreakdownCard
-          title="Who's booking"
-          description="The booker's country (Agoda's “Origin”)."
-          rows={report.by_origin_country.map((row) => ({
-            key: row.name,
-            label: countryName(row.name),
-            sublabel: row.name === countryName(row.name) ? null : row.name,
-            metrics: row,
-          }))}
-          only={onlyCountry ? (row) => row.key === onlyCountry.code : undefined}
-        />
-      </div>
+      <AgodaCountryCards report={report} />
 
       <AgodaPipelineChart report={report} />
       <AgodaSitesTable report={report} />
@@ -218,5 +183,51 @@ export function AgodaReportBody({
         scopeKey={scopeKey}
       />
     </>
+  )
+}
+
+/** Where guests stay, the top cities and where bookers are from: three ranked cards side by side. */
+export function AgodaCountryCards({
+  report,
+  citiesDescription = "The 15 most-booked destination cities.",
+}: {
+  report: Pick<
+    AgodaReport,
+    "by_destination_country" | "by_destination_city" | "by_origin_country"
+  >
+  citiesDescription?: string
+}) {
+  return (
+    <div className="grid gap-6 xl:grid-cols-3">
+      <BreakdownCard
+        title="Destination countries"
+        description="Where guests are staying."
+        rows={report.by_destination_country.map((row) => ({
+          key: row.name,
+          label: row.name,
+          metrics: row,
+        }))}
+      />
+      <BreakdownCard
+        title="Top cities"
+        description={citiesDescription}
+        rows={report.by_destination_city.map((row) => ({
+          key: `${row.name}-${row.country}`,
+          label: row.name,
+          sublabel: row.country,
+          metrics: row,
+        }))}
+      />
+      <BreakdownCard
+        title="Who's booking"
+        description="The booker's country (Agoda's “Origin”)."
+        rows={report.by_origin_country.map((row) => ({
+          key: row.name,
+          label: countryName(row.name),
+          sublabel: row.name === countryName(row.name) ? null : row.name,
+          metrics: row,
+        }))}
+      />
+    </div>
   )
 }

@@ -107,3 +107,25 @@ export async function fetchCampaignAgodaBookings(
   })
   return response.data.data as Paged<AgodaBooking>
 }
+
+/** What a campaign's publisher sees of the Agoda bookings: one country's three country cards. */
+export type AgodaCountryReport = Pick<
+  AgodaReport,
+  | "start_date"
+  | "end_date"
+  | "date_basis"
+  | "by_destination_country"
+  | "by_destination_city"
+  | "by_origin_country"
+> & { country: { name: string; code: string } }
+
+/** Rejects with a 404 when the campaign has no Agoda report for its publisher. */
+export async function fetchCampaignAgodaCountries(
+  campaignId: string,
+  range: ReportDateRange,
+): Promise<AgodaCountryReport> {
+  const response = await apiConfig.get(`${base(campaignId)}/agoda/countries`, {
+    params: { start_date: range.start_date, end_date: range.end_date },
+  })
+  return response.data?.data as AgodaCountryReport
+}
