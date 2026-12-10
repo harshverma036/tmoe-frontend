@@ -103,9 +103,12 @@ export function AgodaReportBody({
   countries,
   fetchBookings,
   scopeKey,
+  onlyCountry,
 }: {
   report: AgodaReport
   countries: { name: string; bookings: number }[]
+  /** Limit the destination and booker country cards to one country (name + ISO code). */
+  onlyCountry?: { name: string; code: string }
   /** Passed to the bookings table; the admin Agoda API when absent. */
   fetchBookings?: (params: AgodaBookingsParams) => Promise<Paged<AgodaBooking>>
   scopeKey?: string
@@ -175,6 +178,7 @@ export function AgodaReportBody({
             label: row.name,
             metrics: row,
           }))}
+          only={onlyCountry ? (row) => row.key === onlyCountry.name : undefined}
         />
         <BreakdownCard
           title="Top cities"
@@ -195,6 +199,7 @@ export function AgodaReportBody({
             sublabel: row.name === countryName(row.name) ? null : row.name,
             metrics: row,
           }))}
+          only={onlyCountry ? (row) => row.key === onlyCountry.code : undefined}
         />
       </div>
 

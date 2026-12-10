@@ -62,6 +62,12 @@ import type { Campaign } from "@/lib/campaign.types"
 import { UserRole } from "@/lib/dashboard-nav"
 import type { ReportDateRange } from "@/lib/report-date-range"
 
+/** Campaigns whose Agoda country cards show a single country. */
+const AGODA_COUNTRY_BY_CAMPAIGN: Record<string, { name: string; code: string }> = {
+  // Gulf News x Agoda
+  "224d185b-0481-4947-8c67-344a4289d319": { name: "United Arab Emirates", code: "AE" },
+}
+
 type Props = {
   campaign: Campaign
   role: UserRole | string | null
@@ -317,6 +323,7 @@ function PerformanceReports({
             fetchCampaignAgodaBookings(campaignId, params)
           }
           scopeKey={`campaign:${campaignId}`}
+          onlyCountry={AGODA_COUNTRY_BY_CAMPAIGN[campaignId]}
         />
       )
     }

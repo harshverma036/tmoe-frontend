@@ -510,24 +510,24 @@ export function BreakdownCard({
   title,
   description,
   rows,
+  only,
   limit = 8,
 }: {
   title: string
   description: string
   rows: BreakdownRow[]
+  /** Show just the rows this accepts; shares stay a percentage of every row. */
+  only?: (row: BreakdownRow) => boolean
   limit?: number
 }) {
   const [measure, setMeasure] = useState<BreakdownMeasure>("bookings")
   const [expanded, setExpanded] = useState(false)
-  const sorted = [...rows].sort(
+  const total = rows.reduce((sum, r) => sum + measureOf(r.metrics, measure), 0)
+  const sorted = (only ? rows.filter(only) : [...rows]).sort(
     (a, b) => measureOf(b.metrics, measure) - measureOf(a.metrics, measure)
   )
   const shown = expanded ? sorted : sorted.slice(0, limit)
   const max = Math.max(...sorted.map((r) => measureOf(r.metrics, measure)), 0)
-  const total = sorted.reduce(
-    (sum, r) => sum + measureOf(r.metrics, measure),
-    0
-  )
   const show = (value: number) =>
     measure === "bookings" ? formatInt(value) : formatUsd(value)
 
