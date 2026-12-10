@@ -118,18 +118,25 @@ export function normalizeUserRole(
 }
 
 /**
- * Accounts with a trimmed-down app: the sidebar shows only `nav_hrefs`, and the Dashboard
- * shows the campaign's publisher Performance view (the same one as on the campaign page).
- * Keyed by login email, lower-case. The other pages still open by URL; they are only hidden.
+ * Accounts whose Dashboard shows one campaign's Agoda country cards (the same view as that
+ * campaign's publisher Performance tab). `nav_hrefs`, when set, trims the sidebar to those
+ * links; the other pages still open by URL, they are only hidden.
+ * Keyed by login email, lower-case.
  */
+const GULF_NEWS_X_AGODA = "c5ac1a34-0014-4a8b-b59b-6c3d1f9ba9a4"
+
 export const ACCOUNT_DASHBOARDS: Record<
   string,
-  { nav_hrefs: string[]; performance_campaign_id: string }
+  { nav_hrefs?: string[]; performance_campaign_id: string }
 > = {
-  // Gulf News sees its Gulf News x Agoda UAE bookings cards on the Dashboard.
+  // Gulf News sees its Gulf News x Agoda UAE bookings cards, with a two-link sidebar.
   "gulfnews.publisher@marvelof.com": {
     nav_hrefs: ["/insights", "/campaign"],
-    performance_campaign_id: "224d185b-0481-4947-8c67-344a4289d319",
+    performance_campaign_id: GULF_NEWS_X_AGODA,
+  },
+  // Agoda sees the same UAE cards for Gulf News x Agoda; its sidebar is unchanged.
+  "agoda@marvelof.com": {
+    performance_campaign_id: GULF_NEWS_X_AGODA,
   },
 }
 
@@ -148,7 +155,7 @@ export function getDashboardNavItemsForRole(
   return dashboardNavItems.filter(
     (item) =>
       item.allowed_roles.includes(resolved) &&
-      (!account || account.nav_hrefs.includes(item.href))
+      (!account?.nav_hrefs || account.nav_hrefs.includes(item.href))
   )
 }
 
