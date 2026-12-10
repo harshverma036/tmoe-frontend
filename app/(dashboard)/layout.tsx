@@ -39,7 +39,7 @@ const layout = async ({
                         </Link>
                     </SidebarHeader>
 
-                    <DashboardSidebarNav userRole={user?.role} />
+                    <DashboardSidebarNav userRole={user?.role} userEmail={user?.email} />
 
                     <SidebarRail />
                 </Sidebar>

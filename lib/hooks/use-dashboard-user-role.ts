@@ -12,26 +12,30 @@ import appConfig from "@/lib/appConfig"
  */
 export function useDashboardUserRole(): {
   role: UserRole | null
+  email: string | null
   isReady: boolean
 } {
   const [state, setState] = useState<{
     role: UserRole | null
+    email: string | null
     isReady: boolean
-  }>({ role: null, isReady: false })
+  }>({ role: null, email: null, isReady: false })
 
   useEffect(() => {
     const raw = Cookies.get(appConfig.cookies.userInfoKey)
     let role: UserRole | null = null
+    let email: string | null = null
     if (raw) {
       try {
-        const parsed = JSON.parse(raw) as { role?: string }
+        const parsed = JSON.parse(raw) as { role?: string; email?: string }
         role = normalizeUserRole(parsed.role)
+        email = typeof parsed.email === "string" ? parsed.email : null
       } catch {
         role = null
       }
     }
-    setState({ role, isReady: true })
+    setState({ role, email, isReady: true })
   }, [])
 
-  return { role: state.role, isReady: state.isReady }
+  return { role: state.role, email: state.email, isReady: state.isReady }
 }

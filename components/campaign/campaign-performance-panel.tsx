@@ -465,7 +465,7 @@ function SectionIcon({ section }: { section: Section }) {
  * A publisher's Performance tab. Some campaigns show their publisher one country's Agoda
  * destination, city and booker cards; the rest (a 404 from the API) show the pending notice.
  */
-function PublisherPerformance({ campaign }: { campaign: Campaign }) {
+export function PublisherPerformance({ campaign }: { campaign: Campaign }) {
   const campaignDates = campaignRange(
     campaign.start_date?.slice(0, 10) ?? null,
     campaign.end_date?.slice(0, 10) ?? null,

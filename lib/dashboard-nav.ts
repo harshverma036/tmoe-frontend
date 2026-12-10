@@ -117,13 +117,38 @@ export function normalizeUserRole(
   return null
 }
 
+/**
+ * Accounts with a trimmed-down app: the sidebar shows only `nav_hrefs`, and the Dashboard
+ * shows the campaign's publisher Performance view (the same one as on the campaign page).
+ * Keyed by login email, lower-case. The other pages still open by URL; they are only hidden.
+ */
+export const ACCOUNT_DASHBOARDS: Record<
+  string,
+  { nav_hrefs: string[]; performance_campaign_id: string }
+> = {
+  // Gulf News sees its Gulf News x Agoda UAE bookings cards on the Dashboard.
+  "gulfnews.publisher@marvelof.com": {
+    nav_hrefs: ["/insights", "/campaign"],
+    performance_campaign_id: "224d185b-0481-4947-8c67-344a4289d319",
+  },
+}
+
+export function getAccountDashboard(email: string | null | undefined) {
+  if (!email) return null
+  return ACCOUNT_DASHBOARDS[email.trim().toLowerCase()] ?? null
+}
+
 /** Sidebar entries visible for the given role (defaults to PUBLISHER if unknown). */
 export function getDashboardNavItemsForRole(
-  role: string | null | undefined
+  role: string | null | undefined,
+  email?: string | null
 ): DashboardNavItem[] {
   const resolved = normalizeUserRole(role) ?? UserRole.PUBLISHER
-  return dashboardNavItems.filter((item) =>
-    item.allowed_roles.includes(resolved)
+  const account = getAccountDashboard(email)
+  return dashboardNavItems.filter(
+    (item) =>
+      item.allowed_roles.includes(resolved) &&
+      (!account || account.nav_hrefs.includes(item.href))
   )
 }
 

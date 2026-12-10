@@ -19,7 +19,8 @@ import {
   impactPerformanceQueryKey,
   type ImpactBrandPerformanceRow,
 } from "@/lib/api/insights"
-import { UserRole } from "@/lib/dashboard-nav"
+import { AccountPerformanceDashboard } from "@/components/campaign/account-performance-dashboard"
+import { getAccountDashboard, UserRole } from "@/lib/dashboard-nav"
 import { useDashboardUserRole } from "@/lib/hooks/use-dashboard-user-role"
 import {
   formatImpactInt as formatInt,
@@ -65,7 +66,7 @@ function toBrandDisplay(row: ImpactBrandPerformanceRow): BrandDisplayRow {
 }
 
 export default function InsightsPage() {
-  const { role, isReady } = useDashboardUserRole()
+  const { role, email, isReady } = useDashboardUserRole()
   const [startDate, setStartDate] = useState(() =>
     toInputDate(subDays(new Date(), 13)),
   )
@@ -136,6 +137,15 @@ export default function InsightsPage() {
 
   if (!isReady) {
     return <LoadingSkeleton variant="default" />
+  }
+
+  const accountDashboard = getAccountDashboard(email)
+  if (accountDashboard) {
+    return (
+      <AccountPerformanceDashboard
+        campaignId={accountDashboard.performance_campaign_id}
+      />
+    )
   }
 
   if (!isAdmin) {

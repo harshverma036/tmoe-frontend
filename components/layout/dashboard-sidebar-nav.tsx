@@ -17,11 +17,13 @@ import { cn } from "@/lib/utils"
 
 export function DashboardSidebarNav({
   userRole,
+  userEmail,
 }: {
   userRole?: string | null
+  userEmail?: string | null
 }) {
   const pathname = usePathname()
-  const navItems = getDashboardNavItemsForRole(userRole)
+  const navItems = getDashboardNavItemsForRole(userRole, userEmail)
   const activeHref = getActiveNavHref(pathname, navItems)
 
   return (
