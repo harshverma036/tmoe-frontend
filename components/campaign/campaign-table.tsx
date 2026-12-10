@@ -140,11 +140,12 @@ export function CampaignTable({
             const canBrandEdit =
               role === UserRole.BRAND &&
               (campaign.status === "DRAFT" || campaign.status === "REJECTED")
+            const isAdmin = role === UserRole.ADMIN
+            // Admins can edit and delete a campaign at any stage; brands only drafts.
             const canDelete =
-              campaign.status === "DRAFT" &&
-              (role === UserRole.BRAND || role === UserRole.ADMIN) &&
-              Boolean(onDelete)
-            const showMenu = canDelete
+              Boolean(onDelete) &&
+              (isAdmin || (role === UserRole.BRAND && campaign.status === "DRAFT"))
+            const showMenu = canDelete || isAdmin
             const assignmentPending = assignmentPendingById[campaign.id]
 
             return (
@@ -247,10 +248,10 @@ export function CampaignTable({
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end" className="min-w-40">
-                          {canBrandEdit ? (
+                          {canBrandEdit || isAdmin ? (
                             <DropdownMenuItem asChild>
                               <Link href={`/campaign/${campaign.id}`}>
-                                Edit brief
+                                {isAdmin ? "Edit campaign" : "Edit brief"}
                               </Link>
                             </DropdownMenuItem>
                           ) : null}
@@ -259,7 +260,7 @@ export function CampaignTable({
                               variant="destructive"
                               onSelect={() => onDelete?.(campaign)}
                             >
-                              Delete draft
+                              {isAdmin ? "Delete campaign" : "Delete draft"}
                             </DropdownMenuItem>
                           ) : null}
                         </DropdownMenuContent>

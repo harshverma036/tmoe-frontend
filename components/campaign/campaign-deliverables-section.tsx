@@ -120,7 +120,8 @@ export function CampaignDeliverablesSection({
     queryFn: () => fetchDeliverables(campaignId),
     enabled:
       Boolean(campaign.operational_at) &&
-      ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status),
+      (role === UserRole.ADMIN ||
+        ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status)),
   })
 
   const invalidate = () => {
@@ -134,7 +135,8 @@ export function CampaignDeliverablesSection({
     enabled:
       role === UserRole.ADMIN &&
       Boolean(campaign.operational_at) &&
-      ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status),
+      (role === UserRole.ADMIN ||
+        ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status)),
   })
 
   const rssSyncMutation = useMutation({

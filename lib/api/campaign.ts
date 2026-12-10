@@ -565,3 +565,22 @@ export async function reviewCampaignApplication(
   const raw = unwrapPayload(data)
   return normalizeApplication(raw)
 }
+
+export type BrandOption = { id: string; brand_name: string }
+
+export const brandOptionsQueryKey = ["brands-for-campaign"] as const
+
+/** Brands an admin can attach a campaign to. */
+export async function fetchBrandOptions(): Promise<BrandOption[]> {
+  const { data } = await apiConfig.get("/api/brand/list")
+  const root = data as Record<string, unknown>
+  const rows = root.data ?? root
+  if (!Array.isArray(rows)) return []
+  return rows.map((r) => {
+    const row = r as Record<string, unknown>
+    return {
+      id: String(row.id ?? ""),
+      brand_name: String(row.brand_name ?? row.brandName ?? ""),
+    }
+  })
+}

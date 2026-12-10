@@ -160,14 +160,12 @@ export function CampaignCard({
                       Delete draft
                     </DropdownMenuItem>
                   ) : null}
-                  {onDelete &&
-                  role === UserRole.ADMIN &&
-                  campaign.status === "DRAFT" ? (
+                  {onDelete && role === UserRole.ADMIN ? (
                     <DropdownMenuItem
                       variant="destructive"
                       onSelect={() => onDelete()}
                     >
-                      Delete draft
+                      Delete campaign
                     </DropdownMenuItem>
                   ) : null}
                 </DropdownMenuContent>

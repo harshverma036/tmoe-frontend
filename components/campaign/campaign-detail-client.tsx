@@ -10,13 +10,17 @@ import { format, parseISO } from "date-fns"
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Pencil,
   Send,
+  Trash2,
+  X,
   XCircle,
 } from "lucide-react"
 import toast from "react-hot-toast"
 
+import { AdminCampaignEditForm } from "@/components/campaign/admin-campaign-edit-form"
 import { CampaignBriefForm } from "@/components/campaign/campaign-brief-form"
 import { CampaignContentPlacementSection } from "@/components/campaign/campaign-content-placement-section"
 import { CampaignDeliverablesSection } from "@/components/campaign/campaign-deliverables-section"
@@ -39,6 +43,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
@@ -50,8 +61,10 @@ import {
   campaignHistoryQueryKey,
   campaignQueryKey,
   campaignsQueryKeyRoot,
+  deleteCampaign,
   fetchCampaignById,
   fetchCampaignHistory,
+  removePublisher,
   reviewCampaign,
   submitCampaignForReview,
   transitionCampaignStatus,
@@ -87,6 +100,22 @@ const OPERATIONAL_STEPS: CampaignStatus[] = [
   "ACTIVE",
   "PAUSED",
   "COMPLETED",
+]
+
+/** Statuses an admin can set directly (any order) — mirrors the backend rules. */
+const ADMIN_BRIEF_STATUSES: CampaignStatus[] = [
+  "DRAFT",
+  "UNDER_REVIEW",
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+]
+const ADMIN_OPERATIONAL_STATUSES: CampaignStatus[] = [
+  "DRAFT",
+  "ACTIVE",
+  "PAUSED",
+  "COMPLETED",
+  "CANCELLED",
 ]
 
 const PUBLISHER_ASSIGNMENT_RESPONSE_STATUSES: CampaignStatus[] = [
@@ -135,6 +164,10 @@ export function CampaignDetailClient({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const [userId, setUserId] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
+  const [adminEditOpen, setAdminEditOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [removeTarget, setRemoveTarget] =
+    useState<CampaignPublisherAssignment | null>(null)
   const [formSnapshot, setFormSnapshot] =
     useState<CampaignBriefFormValues | null>(null)
   const [reviewChoice, setReviewChoice] = useState<"APPROVED" | "REJECTED" | null>(
@@ -270,6 +303,32 @@ export function CampaignDetailClient({ id }: { id: string }) {
     onError: () => toast.error("Could not assign publishers"),
   })
 
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteCampaign(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: campaignsQueryKeyRoot })
+      toast.success("Campaign deleted")
+      setDeleteOpen(false)
+      router.push("/campaign")
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(error.response?.data?.message ?? "Could not delete campaign")
+    },
+  })
+
+  const removePublisherMutation = useMutation({
+    mutationFn: (publisherProfileId: string) =>
+      removePublisher(id, publisherProfileId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: campaignQueryKey(id) })
+      toast.success("Publisher removed")
+      setRemoveTarget(null)
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(error.response?.data?.message ?? "Could not remove publisher")
+    },
+  })
+
   const myAssignment = useMemo(
     () => findMyPublisherAssignment(campaign?.publishers, userId),
     [campaign?.publishers, userId],
@@ -324,12 +383,16 @@ export function CampaignDetailClient({ id }: { id: string }) {
     (campaign.status === "DRAFT" || campaign.status === "REJECTED")
   const canSubmit =
     role === UserRole.BRAND && isBrief && campaign.status === "DRAFT"
-  const canReview =
-    role === UserRole.ADMIN && isBrief && campaign.status === "UNDER_REVIEW"
-  const canConvert =
-    role === UserRole.ADMIN &&
-    isBrief &&
-    campaign.status === "APPROVED"
+  const isAdmin = role === UserRole.ADMIN
+  // Admins can approve/reject or convert a brief at any stage.
+  const canApprove = isAdmin && isBrief && campaign.status !== "APPROVED"
+  const canReject = isAdmin && isBrief && campaign.status !== "REJECTED"
+  const canConvert = isAdmin && isBrief
+  const adminStatusOptions = isAdmin
+    ? (isBrief ? ADMIN_BRIEF_STATUSES : ADMIN_OPERATIONAL_STATUSES).filter(
+        (s) => s !== campaign.status,
+      )
+    : []
 
   const showApplicationsTab =
     role === UserRole.ADMIN &&
@@ -421,29 +484,41 @@ export function CampaignDetailClient({ id }: { id: string }) {
                 Submit for review
               </Button>
             ) : null}
-            {canReview ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="gap-1.5"
-                  onClick={() => setReviewChoice("APPROVED")}
-                >
-                  <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
-                  Approve
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="gap-1.5"
-                  onClick={() => setReviewChoice("REJECTED")}
-                >
-                  <XCircle className="size-3.5" aria-hidden />
-                  Reject
-                </Button>
-              </>
+            {isAdmin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setAdminEditOpen(true)}
+              >
+                <Pencil className="size-3.5" aria-hidden />
+                Edit
+              </Button>
+            ) : null}
+            {canApprove ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1.5"
+                onClick={() => setReviewChoice("APPROVED")}
+              >
+                <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+                Approve
+              </Button>
+            ) : null}
+            {canReject ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="gap-1.5"
+                onClick={() => setReviewChoice("REJECTED")}
+              >
+                <XCircle className="size-3.5" aria-hidden />
+                Reject
+              </Button>
             ) : null}
             {canConvert ? (
               <Button asChild size="sm">
@@ -461,6 +536,38 @@ export function CampaignDetailClient({ id }: { id: string }) {
                 {a.label}
               </Button>
             ))}
+            {adminStatusOptions.length ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" size="sm" variant="outline" className="gap-1.5">
+                    Set status
+                    <ChevronDown className="size-3.5" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                    Move to any status
+                  </DropdownMenuLabel>
+                  {adminStatusOptions.map((s) => (
+                    <DropdownMenuItem key={s} onSelect={() => setStatusChoice(s)}>
+                      {statusLabel(s)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            {isAdmin ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive gap-1.5"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Delete
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -693,9 +800,21 @@ export function CampaignDetailClient({ id }: { id: string }) {
                           p.publisher_profile?.user?.name ??
                           "Publisher"}
                       </span>
-                      <Badge variant={p.accepted_at ? "secondary" : "outline"}>
-                        {p.accepted_at ? "Accepted" : "Pending acceptance"}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={p.accepted_at ? "secondary" : "outline"}>
+                          {p.accepted_at ? "Accepted" : "Pending acceptance"}
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-destructive"
+                          aria-label="Remove publisher"
+                          onClick={() => setRemoveTarget(p)}
+                        >
+                          <X className="size-4" aria-hidden />
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -854,6 +973,65 @@ export function CampaignDetailClient({ id }: { id: string }) {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={adminEditOpen} onOpenChange={setAdminEditOpen}>
+        <DialogContent className="max-h-[min(90vh,760px)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit campaign</DialogTitle>
+            <DialogDescription>
+              Admins can edit a campaign at any stage. Only changed fields are saved.
+            </DialogDescription>
+          </DialogHeader>
+          {adminEditOpen ? (
+            <AdminCampaignEditForm
+              key={campaign.updated_at ?? campaign.id}
+              campaign={campaign}
+              onSuccess={() => {
+                setAdminEditOpen(false)
+                queryClient.invalidateQueries({ queryKey: campaignsQueryKeyRoot })
+                void refetch()
+              }}
+              onCancel={() => setAdminEditOpen(false)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete this campaign?"
+        description={
+          <span>
+            Remove{" "}
+            <span className="font-medium text-foreground">{campaign.name}</span>{" "}
+            ({statusLabel(campaign.status)}) for everyone. This cannot be undone.
+          </span>
+        }
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting…"
+        onConfirm={() => deleteMutation.mutate()}
+      />
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+        title="Remove this publisher?"
+        description={`${
+          removeTarget?.publisher_profile?.publication_name ??
+          removeTarget?.publisher_profile?.user?.name ??
+          "This publisher"
+        } will be unassigned from the campaign.`}
+        confirmLabel="Remove"
+        confirmVariant="destructive"
+        isPending={removePublisherMutation.isPending}
+        pendingLabel="Removing…"
+        onConfirm={() => {
+          if (removeTarget) removePublisherMutation.mutate(removeTarget.publisher_profile_id)
+        }}
+      />
 
       <ConfirmDialog
         open={reviewChoice !== null}

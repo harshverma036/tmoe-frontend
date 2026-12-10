@@ -30,9 +30,11 @@ import {
 import { Textarea } from "@/components/ui/textarea"
 import {
   assignPublishers,
+  brandOptionsQueryKey,
   convertFromBrief,
   createAdminCampaign,
   estimateCampaign,
+  fetchBrandOptions,
   updateAdminCampaign,
 } from "@/lib/api/campaign"
 import type { Campaign } from "@/lib/campaign.types"
@@ -40,9 +42,6 @@ import type { SearchIntent } from "@/lib/campaign.types"
 import { fetchPublishersForAssignment } from "@/lib/api/publisher-search"
 import { fetchRoiBenchmarks } from "@/lib/api/roi-benchmarks"
 import { SEARCH_INTENT_OPTIONS } from "@/lib/search-intent"
-import apiConfig from "@/lib/apiConfig"
-
-type BrandOption = { id: string; brand_name: string }
 
 type Props = {
   /** When set, wizard converts an approved brief instead of creating from scratch. */
@@ -120,20 +119,8 @@ export function AdminCampaignWizard({ brief }: Props) {
   })
 
   const { data: brands = [] } = useQuery({
-    queryKey: ["brands-for-campaign"],
-    queryFn: async () => {
-      const { data } = await apiConfig.get("/api/brand/list")
-      const root = data as Record<string, unknown>
-      const rows = root.data ?? root
-      if (!Array.isArray(rows)) return [] as BrandOption[]
-      return rows.map((r) => {
-        const row = r as Record<string, unknown>
-        return {
-          id: String(row.id ?? ""),
-          brand_name: String(row.brand_name ?? row.brandName ?? ""),
-        }
-      })
-    },
+    queryKey: brandOptionsQueryKey,
+    queryFn: fetchBrandOptions,
   })
 
   const { data: publisherResults, isLoading: publishersLoading } = useQuery({

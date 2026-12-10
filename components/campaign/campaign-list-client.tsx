@@ -348,7 +348,11 @@ export function CampaignListClient() {
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         onOpenChange={(open) => !open && setDeleteTarget(null)}
-        title="Delete this draft?"
+        title={
+          deleteTarget && deleteTarget.status !== "DRAFT"
+            ? "Delete this campaign?"
+            : "Delete this draft?"
+        }
         description={
           deleteTarget ? (
             <span>
