@@ -10,7 +10,16 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { AddBrandDialog } from "@/components/users/add-brand-dialog"
+import { AddPublisherDialog } from "@/components/users/add-publisher-dialog"
+import { EditUserDialog } from "@/components/users/edit-user-dialog"
 import { UsersTableFilters } from "@/components/users/users-table-filters"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import {
   Table,
   TableBody,
@@ -24,7 +33,17 @@ import { UserRole } from "@/lib/dashboard-nav"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AxiosError } from "axios"
 import { format } from "date-fns"
-import { Check, Loader2, Trash, UserPlus } from "lucide-react"
+import {
+  Building2,
+  Check,
+  ChevronDown,
+  Loader2,
+  Newspaper,
+  Pencil,
+  ShieldCheck,
+  Trash,
+  UserPlus,
+} from "lucide-react"
 import _ from "lodash"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useMemo, useState, useEffect, useRef } from "react"
@@ -141,6 +160,14 @@ const UsersPage = () => {
     useState<PendingDeleteUser | null>(null)
   const [inviteOpen, setInviteOpen] = useState(false)
   const [inviteEmail, setInviteEmail] = useState("")
+  const [addPublisherOpen, setAddPublisherOpen] = useState(false)
+  const [addBrandOpen, setAddBrandOpen] = useState(false)
+  const [editUserId, setEditUserId] = useState<string | null>(null)
+
+  const refreshUsers = () => {
+    queryClient.invalidateQueries({ queryKey: ["all_users"] })
+    queryClient.invalidateQueries({ queryKey: ["all_users_metrics"] })
+  }
 
   const updatePageParams = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString())
@@ -293,14 +320,29 @@ const UsersPage = () => {
         title="User Management"
         description="All publishers, brands, and admin accounts in the ecosystem."
         actions={
-          <Button
-            size="sm"
-            className="h-9 gap-2 rounded-xl px-4 shadow-none"
-            onClick={() => setInviteOpen(true)}
-          >
-            <UserPlus className="size-4" />
-            Invite Admin
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" className="h-9 gap-2 rounded-xl px-4 shadow-none">
+                <UserPlus className="size-4" />
+                Add user
+                <ChevronDown className="size-4 opacity-70" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onSelect={() => setAddPublisherOpen(true)}>
+                <Newspaper className="size-4" />
+                Add publisher
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setAddBrandOpen(true)}>
+                <Building2 className="size-4" />
+                Add brand
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setInviteOpen(true)}>
+                <ShieldCheck className="size-4" />
+                Invite admin
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         }
       />
 
@@ -533,6 +575,16 @@ const UsersPage = () => {
                             type="button"
                             variant="ghost"
                             size="icon-sm"
+                            className="text-muted-foreground hover:text-foreground"
+                            aria-label={`Edit ${user.email}`}
+                            onClick={() => setEditUserId(user.id)}
+                          >
+                            <Pencil className="size-4" />
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
                             className="text-muted-foreground hover:text-destructive"
                             onClick={() =>
                               setPendingDeleteUser({
@@ -690,6 +742,26 @@ const UsersPage = () => {
           />
         </div>
       </ConfirmDialog>
+
+      <AddPublisherDialog
+        open={addPublisherOpen}
+        onOpenChange={setAddPublisherOpen}
+        onCreated={refreshUsers}
+      />
+
+      <AddBrandDialog
+        open={addBrandOpen}
+        onOpenChange={setAddBrandOpen}
+        onCreated={refreshUsers}
+      />
+
+      <EditUserDialog
+        userId={editUserId}
+        onOpenChange={(open) => {
+          if (!open) setEditUserId(null)
+        }}
+        onSaved={refreshUsers}
+      />
     </div>
   )
 }
