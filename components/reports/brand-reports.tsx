@@ -80,10 +80,16 @@ export function BrandReports() {
     staleTime: 0,
   })
   const scope = scopeQuery.data
-  const campaigns = scope?.campaigns ?? []
+  const subBrands = scope?.sub_brands ?? []
+  const hasSubBrands = subBrands.length > 0
 
-  const [pickedReport, setPickedReport] = useState<BrandReport>("content")
-  const report: BrandReport = scope?.is_agoda ? pickedReport : "content"
+  // A parent brand reports on its sub-brands' campaigns too; "ALL" or one brand profile id.
+  const [pickedBrand, setPickedBrand] = useState("ALL")
+  const allCampaigns = scope?.campaigns ?? []
+  const campaigns =
+    pickedBrand === "ALL"
+      ? allCampaigns
+      : allCampaigns.filter((c) => c.brand.id === pickedBrand)
 
   const [pickedId, setPickedId] = useState<string | null>(null)
   const campaignId =
@@ -91,6 +97,11 @@ export function BrandReports() {
       ? pickedId
       : (campaigns[0]?.id ?? null)
   const picked = campaigns.find((c) => c.id === campaignId) ?? null
+
+  // Agoda's bookings report belongs to Agoda's own campaigns, not to its sub-brands'.
+  const isAgoda = Boolean(scope?.is_agoda) && picked?.brand.id === scope?.brand.id
+  const [pickedReport, setPickedReport] = useState<BrandReport>("content")
+  const report: BrandReport = isAgoda ? pickedReport : "content"
 
   const campaignQuery = useQuery({
     queryKey: campaignQueryKey(campaignId ?? ""),
@@ -115,7 +126,9 @@ export function BrandReports() {
         <CardHeader>
           <CardTitle className="text-base">No reports yet</CardTitle>
           <CardDescription>
-            Reports appear here once one of your campaigns is running.
+            {pickedBrand === "ALL"
+              ? "Reports appear here once one of your campaigns is running."
+              : "Reports appear here once one of this brand's campaigns is running."}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -139,7 +152,7 @@ export function BrandReports() {
         key={campaignQuery.data.id}
         campaign={campaignQuery.data}
         role={UserRole.BRAND}
-        hideAgoda={scope?.is_agoda}
+        hideAgoda={isAgoda}
       />
     )
   }
@@ -163,7 +176,7 @@ export function BrandReports() {
         ? `${formatInt(agodaMeta.total_bookings)} bookings, booked ${formatDate(agodaMeta.first_booking_date)} – ${formatDate(agodaMeta.last_booking_date)}. Bookings, value, commission and where guests stay. All amounts in USD.`
         : "Hotel bookings and commission from Agoda Partners. All amounts in USD."
       : picked
-        ? `${picked.name}${dates}. Pageviews, uniques, clicks and CTR for your campaign's articles.`
+        ? `${hasSubBrands ? `${picked.brand.brand_name}: ` : ""}${picked.name}${dates}. Pageviews, uniques, clicks and CTR for your campaign's articles.`
         : "Your campaigns' performance."
 
   return (
@@ -172,26 +185,49 @@ export function BrandReports() {
         title="Reports"
         description={description}
         actions={
-          report === "content" && campaigns.length > 1 ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="brand-report-campaign">Campaign</Label>
-              <Select value={campaignId ?? undefined} onValueChange={setPickedId}>
-                <SelectTrigger id="brand-report-campaign" className="h-9 w-[260px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {campaigns.map((campaign) => (
-                    <SelectItem key={campaign.id} value={campaign.id}>
-                      {campaign.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          ) : null
+          <div className="flex flex-wrap items-end gap-3">
+            {hasSubBrands && scope ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="brand-report-brand">Brand</Label>
+                <Select value={pickedBrand} onValueChange={setPickedBrand}>
+                  <SelectTrigger id="brand-report-brand" className="h-9 w-[200px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="ALL">All brands</SelectItem>
+                    <SelectItem value={scope.brand.id}>{scope.brand.brand_name}</SelectItem>
+                    {subBrands.map((brand) => (
+                      <SelectItem key={brand.id} value={brand.id}>
+                        {brand.brand_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+            {report === "content" && campaigns.length > 1 ? (
+              <div className="space-y-1.5">
+                <Label htmlFor="brand-report-campaign">Campaign</Label>
+                <Select value={campaignId ?? undefined} onValueChange={setPickedId}>
+                  <SelectTrigger id="brand-report-campaign" className="h-9 w-[260px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {campaigns.map((campaign) => (
+                      <SelectItem key={campaign.id} value={campaign.id}>
+                        {hasSubBrands && pickedBrand === "ALL"
+                          ? `${campaign.name} · ${campaign.brand.brand_name}`
+                          : campaign.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            ) : null}
+          </div>
         }
       />
-      {scope?.is_agoda && campaignId !== null ? (
+      {isAgoda && campaignId !== null ? (
         <FilterTabs
           tabs={REPORT_TABS}
           value={report}

@@ -1,7 +1,7 @@
 "use client"
 
 import { yupResolver } from "@hookform/resolvers/yup"
-import { useMutation } from "@tanstack/react-query"
+import { useMutation, useQuery } from "@tanstack/react-query"
 import { AxiosError } from "axios"
 import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { useState } from "react"
@@ -21,8 +21,21 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { compactPayload, createBrandByAdmin } from "@/lib/api/admin-users"
+import {
+  adminBrandsQueryKey,
+  compactPayload,
+  createBrandByAdmin,
+  listBrandHierarchy,
+  parentBrandCandidates,
+} from "@/lib/api/admin-users"
 import {
   BRAND_PRODUCT_CATEGORY_OPTIONS,
   BRAND_TARGET_MARKET_OPTIONS,
@@ -50,6 +63,8 @@ const schema = yup.object({
       (value) => !value || value.length >= 8
     ),
   brand_name: yup.string().trim().required("Brand name is required"),
+  /** "none" or the parent brand profile id. */
+  parent_brand_id: yup.string().default("none"),
   industry: yup.string().trim().optional(),
   headquarters_location: yup.string().trim().optional(),
   description: yup.string().trim().optional(),
@@ -72,6 +87,7 @@ const defaultValues = {
   email: "",
   password: "",
   brand_name: "",
+  parent_brand_id: "none",
   industry: "",
   headquarters_location: "",
   description: "",
@@ -107,10 +123,21 @@ export function AddBrandDialog({ open, onOpenChange, onCreated }: AddBrandDialog
   const password = useWatch({ control, name: "password" })
   const settingPassword = Boolean(password)
 
+  const { data: brands = [] } = useQuery({
+    queryKey: adminBrandsQueryKey,
+    queryFn: listBrandHierarchy,
+    enabled: open,
+  })
+  const parentOptions = parentBrandCandidates(brands)
+
   const { mutate, isPending } = useMutation({
-    mutationFn: (values: FormValues) =>
+    mutationFn: ({ parent_brand_id, ...values }: FormValues) =>
       createBrandByAdmin(
-        compactPayload({ ...values, commerce_links: splitLinks(values.commerce_links) })
+        compactPayload({
+          ...values,
+          commerce_links: splitLinks(values.commerce_links),
+          parent_brand_id: parent_brand_id === "none" ? undefined : parent_brand_id,
+        })
       ),
     onSuccess: (response: { message?: string }) => {
       toast.success(response?.message ?? "Brand added")
@@ -197,10 +224,35 @@ export function AddBrandDialog({ open, onOpenChange, onCreated }: AddBrandDialog
               <Label htmlFor="brand-industry">Industry</Label>
               <Input id="brand-industry" placeholder="Consumer electronics" disabled={isPending} {...register("industry")} />
             </div>
-            <div className="grid gap-2 sm:col-span-2">
+            <div className="grid gap-2">
               <Label htmlFor="brand-hq">Headquarters location</Label>
               <Input id="brand-hq" placeholder="Mumbai, India" disabled={isPending} {...register("headquarters_location")} />
             </div>
+            <Controller
+              control={control}
+              name="parent_brand_id"
+              render={({ field }) => (
+                <div className="grid gap-2">
+                  <Label htmlFor="brand-parent-new">Parent brand</Label>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={isPending}>
+                    <SelectTrigger id="brand-parent-new" className="w-full">
+                      <SelectValue placeholder="None (top-level brand)" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">None (top-level brand)</SelectItem>
+                      {parentOptions.map((brand) => (
+                        <SelectItem key={brand.id} value={brand.id}>
+                          {brand.brand_name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Pick one to make this a sub-brand. The parent sees its campaigns and reports.
+                  </p>
+                </div>
+              )}
+            />
           </div>
 
           <div className="grid gap-2">

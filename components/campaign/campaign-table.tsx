@@ -69,6 +69,11 @@ export type CampaignTableProps = {
   isLoading?: boolean
   assignmentPendingById?: Record<string, boolean>
   onDelete?: (campaign: Campaign) => void
+  /**
+   * Brand accounts: the signed-in user's id. A parent brand's list also holds its sub-brands'
+   * campaigns, which it can open but not edit; those rows show the sub-brand's name.
+   */
+  currentUserId?: string | null
 }
 
 export function CampaignTable({
@@ -77,6 +82,7 @@ export function CampaignTable({
   isLoading = false,
   assignmentPendingById = {},
   onDelete,
+  currentUserId,
 }: CampaignTableProps) {
   return (
     <Table>
@@ -137,14 +143,22 @@ export function CampaignTable({
               campaign.start_date,
               campaign.end_date,
             )
-            const canBrandEdit =
+            const subBrandName =
               role === UserRole.BRAND &&
+              currentUserId &&
+              campaign.brand_profile?.user_id &&
+              campaign.brand_profile.user_id !== currentUserId
+                ? campaign.brand_profile.brand_name
+                : null
+            const ownsCampaign = role === UserRole.BRAND && !subBrandName
+            const canBrandEdit =
+              ownsCampaign &&
               (campaign.status === "DRAFT" || campaign.status === "REJECTED")
             const isAdmin = role === UserRole.ADMIN
-            // Admins can edit and delete a campaign at any stage; brands only drafts.
+            // Admins can edit and delete a campaign at any stage; brands only their own drafts.
             const canDelete =
               Boolean(onDelete) &&
-              (isAdmin || (role === UserRole.BRAND && campaign.status === "DRAFT"))
+              (isAdmin || (ownsCampaign && campaign.status === "DRAFT"))
             const showMenu = canDelete || isAdmin
             const assignmentPending = assignmentPendingById[campaign.id]
 
@@ -162,7 +176,9 @@ export function CampaignTable({
                       {campaign.name}
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
-                      {campaignSubtitle(campaign)}
+                      {subBrandName
+                        ? `${subBrandName} · ${campaignSubtitle(campaign)}`
+                        : campaignSubtitle(campaign)}
                     </p>
                   </Link>
                 </TableCell>

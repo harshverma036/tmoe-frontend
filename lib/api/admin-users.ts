@@ -29,6 +29,8 @@ export type AdminCreateBrandRequest = {
   product_categories?: string[]
   target_market_geo?: string[]
   commerce_links?: string[]
+  /** Makes the new brand a sub-brand of this brand profile. */
+  parent_brand_id?: string
 }
 
 export async function createPublisherByAdmin(
@@ -70,7 +72,13 @@ export type AdminUserDetail = {
     publication_name: string | null
     website_url: string | null
   } | null
-  brandProfiles: { id: string; brand_name: string } | null
+  brandProfiles: {
+    id: string
+    brand_name: string
+    /** Set when this brand is a sub-brand. */
+    parent_brand: { id: string; brand_name: string } | null
+    sub_brands: { id: string; brand_name: string }[]
+  } | null
 }
 
 /** Payload for PATCH /api/users/admin/:userId; only sent fields change. */
@@ -81,6 +89,45 @@ export type AdminUpdateUserRequest = {
   publication_name?: string
   website_url?: string
   brand_name?: string
+  /** Brand only; `null` makes the brand top-level again. */
+  parent_brand_id?: string | null
+  /** Brand only; replaces the brand's sub-brands with exactly these brand profiles. */
+  sub_brand_ids?: string[]
+}
+
+/** A brand profile with its place in the hierarchy (GET /api/users/admin/brands). */
+export type AdminBrandOption = {
+  id: string
+  brand_name: string
+  user_id: string
+  parent_brand_id: string | null
+  sub_brand_count: number
+  user: { email: string; active: boolean; admin_approved: boolean }
+}
+
+export const adminBrandsQueryKey = ["admin_brands"] as const
+
+export async function listBrandHierarchy() {
+  const response = await apiConfig.get("/api/users/admin/brands")
+  return (response.data?.data ?? []) as AdminBrandOption[]
+}
+
+/** Brands that may hold sub-brands: every brand that is not itself a sub-brand. */
+export function parentBrandCandidates(brands: AdminBrandOption[], selfId?: string) {
+  return brands.filter((brand) => brand.id !== selfId && !brand.parent_brand_id)
+}
+
+/**
+ * Brands that may become sub-brands of `parentId`: top-level brands without sub-brands of their
+ * own, plus those already under this parent.
+ */
+export function subBrandCandidates(brands: AdminBrandOption[], parentId: string) {
+  return brands.filter(
+    (brand) =>
+      brand.id !== parentId &&
+      brand.sub_brand_count === 0 &&
+      (!brand.parent_brand_id || brand.parent_brand_id === parentId)
+  )
 }
 
 export const adminUserQueryKey = (userId: string) => ["admin_user", userId]

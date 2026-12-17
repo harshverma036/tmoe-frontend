@@ -377,12 +377,22 @@ export function CampaignDetailClient({ id }: { id: string }) {
   const hasAcceptedAssignment =
     role === UserRole.PUBLISHER && Boolean(myAssignment?.accepted_at)
 
+  // A parent brand can open its sub-brands' campaigns but only the owning brand changes them.
+  const isSubBrandCampaign =
+    role === UserRole.BRAND &&
+    Boolean(userId) &&
+    Boolean(campaign.brand_profile?.user_id) &&
+    campaign.brand_profile?.user_id !== userId
   const canBrandEdit =
     role === UserRole.BRAND &&
+    !isSubBrandCampaign &&
     isBrief &&
     (campaign.status === "DRAFT" || campaign.status === "REJECTED")
   const canSubmit =
-    role === UserRole.BRAND && isBrief && campaign.status === "DRAFT"
+    role === UserRole.BRAND &&
+    !isSubBrandCampaign &&
+    isBrief &&
+    campaign.status === "DRAFT"
   const isAdmin = role === UserRole.ADMIN
   // Admins can approve/reject or convert a brief at any stage.
   const canApprove = isAdmin && isBrief && campaign.status !== "APPROVED"
@@ -449,6 +459,9 @@ export function CampaignDetailClient({ id }: { id: string }) {
             {campaign.brand_profile ? (
               <p className="text-muted-foreground text-sm">
                 Brand: {campaign.brand_profile.brand_name}
+                {isSubBrandCampaign
+                  ? " (sub-brand, view only: its own account manages this campaign)"
+                  : null}
               </p>
             ) : null}
             <p className="text-muted-foreground text-sm tabular-nums">

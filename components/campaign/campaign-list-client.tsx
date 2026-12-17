@@ -24,6 +24,17 @@ import {
 } from "@/components/ui/card"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
+import {
+  brandReportScopeQueryKey,
+  fetchBrandReportScope,
+} from "@/lib/api/brand-report-scope"
+import {
   campaignsQueryKey,
   campaignsQueryKeyRoot,
   deleteCampaign,
@@ -94,10 +105,22 @@ export function CampaignListClient() {
   const [debouncedSearch, setDebouncedSearch] = useState("")
   const [deleteTarget, setDeleteTarget] = useState<Campaign | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
+  /** Brand accounts with sub-brands: "ALL" or one brand profile id. */
+  const [brandFilter, setBrandFilter] = useState("ALL")
 
   useEffect(() => {
     setUserId(getUserIdFromCookie())
   }, [])
+
+  // A parent brand's list includes its sub-brands' campaigns; this names them for the filter.
+  const { data: brandScope } = useQuery({
+    queryKey: brandReportScopeQueryKey,
+    queryFn: fetchBrandReportScope,
+    enabled: isReady && role === UserRole.BRAND,
+  })
+  const subBrands = brandScope?.sub_brands ?? []
+  const brandParam =
+    role === UserRole.BRAND && brandFilter !== "ALL" ? brandFilter : undefined
 
   const statusParam =
     statusFilter === "ALL" ? undefined : (statusFilter as CampaignStatus)
@@ -111,12 +134,13 @@ export function CampaignListClient() {
 
   useEffect(() => {
     setSkip(0)
-  }, [statusFilter, debouncedSearch])
+  }, [statusFilter, debouncedSearch, brandFilter])
 
   const { data, isFetching, isError, refetch } = useQuery({
     queryKey: campaignsQueryKey({
       status: statusParam,
       search: debouncedSearch || undefined,
+      brand_profile_id: brandParam,
       limit: PAGE_SIZE,
       skip,
     }),
@@ -124,6 +148,7 @@ export function CampaignListClient() {
       fetchCampaigns({
         status: statusParam,
         search: debouncedSearch || undefined,
+        brand_profile_id: brandParam,
         limit: PAGE_SIZE,
         skip,
       }),
@@ -138,6 +163,8 @@ export function CampaignListClient() {
   const items = data?.items ?? []
   const total = data?.total ?? 0
   const hasMore = skip + items.length < total
+  // Uses the raw input so typing never swaps the table (and its search box) out mid-keystroke.
+  const hasTableFilters = statusFilter !== "ALL" || search.trim() !== ""
 
   const removeMutation = useMutation({
     mutationFn: (id: string) => deleteCampaign(id),
@@ -227,6 +254,27 @@ export function CampaignListClient() {
         description={pageDescription}
         actions={
           <>
+            {role === UserRole.BRAND && brandScope && subBrands.length > 0 ? (
+              <Select value={brandFilter} onValueChange={setBrandFilter}>
+                <SelectTrigger
+                  aria-label="Filter by brand"
+                  className="h-9 w-48 rounded-xl shadow-none"
+                >
+                  <SelectValue placeholder="All brands" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="ALL">All brands</SelectItem>
+                  <SelectItem value={brandScope.brand.id}>
+                    {brandScope.brand.brand_name}
+                  </SelectItem>
+                  {subBrands.map((brand) => (
+                    <SelectItem key={brand.id} value={brand.id}>
+                      {brand.brand_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            ) : null}
             {role === UserRole.BRAND ? (
               <Button
                 asChild
@@ -277,9 +325,10 @@ export function CampaignListClient() {
         </Card>
       ) : null}
 
-      {!isError && isFetching && !items.length ? (
-        <LoadingSkeleton variant="card-grid" cardCount={4} />
-      ) : !isError && !items.length && !isFetching ? (
+      {/* The table panel (filters + search) stays mounted while loading or when a search finds
+          nothing; the table shows its own spinner / "No campaigns found." row. The full empty
+          card is only for an account with no campaigns at all. */}
+      {!isError && !items.length && !isFetching && !hasTableFilters ? (
         <Card
           className={cn(
             "overflow-hidden border-dashed",
@@ -289,11 +338,18 @@ export function CampaignListClient() {
           <CardHeader className="space-y-2">
             <CardTitle className="text-lg">No campaigns yet</CardTitle>
             <CardDescription>
-              {role === UserRole.BRAND
-                ? "Start your first brief — you can save drafts and submit when it feels right."
-                : "No campaigns match this filter."}
+              {role === UserRole.BRAND && brandParam
+                ? `${
+                    subBrands.find((brand) => brand.id === brandParam)?.brand_name ??
+                    brandScope?.brand.brand_name ??
+                    "This brand"
+                  } has no campaigns yet. Pick "All brands" to see the rest.`
+                : role === UserRole.BRAND
+                  ? "Start your first brief — you can save drafts and submit when it feels right."
+                  : "No campaigns match this filter."}
             </CardDescription>
-            {role === UserRole.BRAND ? (
+            {role === UserRole.BRAND &&
+            (!brandParam || brandParam === brandScope?.brand.id) ? (
               <Button asChild className="mt-2 w-fit">
                 <Link href="/campaign/new">New Campaign Brief</Link>
               </Button>
@@ -334,6 +390,7 @@ export function CampaignListClient() {
           <CampaignTable
             items={items}
             role={role}
+            currentUserId={userId}
             isLoading={isFetching}
             assignmentPendingById={assignmentPendingById}
             onDelete={

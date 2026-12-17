@@ -9,6 +9,7 @@ import { Controller, useForm } from "react-hook-form"
 import toast from "react-hot-toast"
 import * as yup from "yup"
 
+import { BrandHierarchyForm } from "@/components/users/brand-hierarchy-form"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import {
@@ -72,6 +73,12 @@ export function EditUserDialog({ userId, onOpenChange, onSaved }: EditUserDialog
           // Keyed so the forms start from this user's saved values.
           <div key={user.id} className="grid gap-6">
             <UserDetailsForm user={user} onSaved={onSaved} />
+            {user.role === "BRAND" ? (
+              <>
+                <Separator />
+                <BrandHierarchyForm user={user} onSaved={onSaved} />
+              </>
+            ) : null}
             <Separator />
             <SetPasswordForm userId={user.id} />
           </div>

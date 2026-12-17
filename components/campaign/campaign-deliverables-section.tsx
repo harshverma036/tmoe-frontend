@@ -72,6 +72,9 @@ function sourceLabel(source?: DeliverableSource): string | null {
   return null
 }
 
+/** Matches MAX_MANUAL_URLS_PER_SUBMIT on the backend's SubmitManualUrlsDto. */
+const MAX_MANUAL_URLS = 200
+
 function parseUrlsFromText(text: string): string[] {
   return [
     ...new Set(
@@ -174,8 +177,19 @@ export function CampaignDeliverablesSection({
         )
       }
     },
-    onError: (e: AxiosError<{ message?: string }>) => {
-      toast.error(e.response?.data?.message ?? "Could not add URLs")
+    onError: (
+      e: AxiosError<{
+        message?: string
+        errors?: { url: string; message: string }[]
+      }>,
+    ) => {
+      // Every URL rejected comes back as 400 with per-URL reasons; show the first one.
+      const errors = e.response?.data?.errors
+      toast.error(
+        errors?.length
+          ? `No URLs were added (${errors.length} skipped): ${errors[0]?.message}`
+          : (e.response?.data?.message ?? "Could not add URLs"),
+      )
     },
   })
 
@@ -275,10 +289,17 @@ export function CampaignDeliverablesSection({
               onAdminPublisherChange={setAdminPublisherId}
               publishers={campaign.publishers ?? []}
               pending={manualUrlsMutation.isPending}
+              pendingCount={manualUrlsMutation.variables?.length ?? 0}
               onSubmit={() => {
                 const urls = parseUrlsFromText(manualUrlsText)
                 if (urls.length === 0) {
                   toast.error("Enter at least one article URL")
+                  return
+                }
+                if (urls.length > MAX_MANUAL_URLS) {
+                  toast.error(
+                    `That's ${urls.length} URLs — add at most ${MAX_MANUAL_URLS} at a time`,
+                  )
                   return
                 }
                 if (role === UserRole.ADMIN && !adminPublisherId) {
@@ -607,6 +628,7 @@ function ManualUrlsForm({
   onAdminPublisherChange,
   publishers,
   pending,
+  pendingCount,
   onSubmit,
 }: {
   role: UserRole
@@ -616,6 +638,7 @@ function ManualUrlsForm({
   onAdminPublisherChange: (v: string) => void
   publishers: Campaign["publishers"]
   pending: boolean
+  pendingCount: number
   onSubmit: () => void
 }) {
   return (
@@ -664,7 +687,12 @@ function ManualUrlsForm({
       />
       <Button type="button" size="sm" disabled={pending} onClick={onSubmit}>
         {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-        Add article(s)
+        {/* Each article page is fetched server-side, so a long paste can take a minute. */}
+        {pending && pendingCount > 20
+          ? `Adding ${pendingCount} articles… this can take a minute`
+          : pending
+            ? "Adding…"
+            : "Add article(s)"}
       </Button>
     </div>
   )

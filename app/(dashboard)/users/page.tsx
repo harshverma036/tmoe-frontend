@@ -58,6 +58,22 @@ type UserRecord = {
   active?: boolean
   admin_approved?: boolean
   createdAt: string
+  brandProfiles?: {
+    id: string
+    brand_name: string
+    parent_brand: { id: string; brand_name: string } | null
+    _count?: { sub_brands: number }
+  } | null
+}
+
+/** "Sub-brand of X" or "N sub-brands" for a brand row; null otherwise. */
+function brandHierarchyLabel(user: UserRecord) {
+  const profile = user.brandProfiles
+  if (!profile) return null
+  if (profile.parent_brand) return `Sub-brand of ${profile.parent_brand.brand_name}`
+  const subs = profile._count?.sub_brands ?? 0
+  if (subs > 0) return `${subs} sub-brand${subs === 1 ? "" : "s"}`
+  return null
 }
 
 type PendingApproveUser = {
@@ -167,6 +183,7 @@ const UsersPage = () => {
   const refreshUsers = () => {
     queryClient.invalidateQueries({ queryKey: ["all_users"] })
     queryClient.invalidateQueries({ queryKey: ["all_users_metrics"] })
+    queryClient.invalidateQueries({ queryKey: ["admin_brands"] })
   }
 
   const updatePageParams = (updates: Record<string, string | null>) => {
@@ -264,6 +281,7 @@ const UsersPage = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["all_users"] })
       queryClient.invalidateQueries({ queryKey: ["all_users_metrics"] })
+      queryClient.invalidateQueries({ queryKey: ["admin_brands"] })
       setPendingApproveUser(null)
     },
     onError: (error: AxiosError<{ message?: string }>) => {
@@ -279,6 +297,7 @@ const UsersPage = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["all_users"] })
       queryClient.invalidateQueries({ queryKey: ["all_users_metrics"] })
+      queryClient.invalidateQueries({ queryKey: ["admin_brands"] })
       setPendingDeleteUser(null)
     },
     onError: (error: AxiosError<{ message?: string }>) => {
@@ -298,6 +317,7 @@ const UsersPage = () => {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: ["all_users"] })
         queryClient.invalidateQueries({ queryKey: ["all_users_metrics"] })
+        queryClient.invalidateQueries({ queryKey: ["admin_brands"] })
         toast.success("Invitation sent")
         setInviteEmail("")
         setInviteOpen(false)
@@ -508,6 +528,11 @@ const UsersPage = () => {
                         >
                           {getRoleLabel(user.role)}
                         </Badge>
+                        {brandHierarchyLabel(user) ? (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {brandHierarchyLabel(user)}
+                          </p>
+                        ) : null}
                       </TableCell>
                       <TableCell>
                         {status === "pending" ? (

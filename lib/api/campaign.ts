@@ -23,6 +23,7 @@ export const campaignsQueryKeyRoot = ["campaigns"] as const
 export function campaignsQueryKey(filters: {
   status?: CampaignStatus
   search?: string
+  brand_profile_id?: string
   limit: number
   skip: number
 }) {
@@ -323,6 +324,8 @@ function parseListEnvelope(body: unknown): CampaignListResult {
 export async function fetchCampaigns(params: {
   status?: CampaignStatus
   search?: string
+  /** Brand accounts: only this brand's (or sub-brand's) campaigns. */
+  brand_profile_id?: string
   limit?: number
   skip?: number
 }): Promise<CampaignListResult> {
@@ -331,6 +334,7 @@ export async function fetchCampaigns(params: {
     params: {
       status: params.status,
       search: search || undefined,
+      brand_profile_id: params.brand_profile_id,
       limit: params.limit ?? 20,
       skip: params.skip ?? 0,
     },
