@@ -118,16 +118,23 @@ export function normalizeUserRole(
 }
 
 /**
- * Accounts whose Dashboard shows one campaign's Agoda country cards (the same view as that
- * campaign's publisher Performance tab). `nav_hrefs`, when set, trims the sidebar to those
- * links; the other pages still open by URL, they are only hidden.
- * Keyed by login email, lower-case.
+ * Per-account overrides, keyed by login email, lower-case.
+ * - `performance_campaign_id`: the Dashboard shows that campaign's Agoda country cards (the
+ *   same view as its publisher Performance tab).
+ * - `nav_hrefs`: trims the sidebar to only these links.
+ * - `hidden_nav_hrefs`: drops these links from the sidebar.
+ * Hidden pages still open by URL, except the Dashboard (/insights): it is where sign-in and
+ * the logo land, so when it is hidden it forwards to the account's first sidebar link.
  */
 const GULF_NEWS_X_AGODA = "c5ac1a34-0014-4a8b-b59b-6c3d1f9ba9a4"
 
 export const ACCOUNT_DASHBOARDS: Record<
   string,
-  { nav_hrefs?: string[]; performance_campaign_id: string }
+  {
+    nav_hrefs?: string[]
+    hidden_nav_hrefs?: string[]
+    performance_campaign_id?: string
+  }
 > = {
   // Gulf News sees its Gulf News x Agoda UAE bookings cards, with a two-link sidebar.
   "gulfnews.publisher@marvelof.com": {
@@ -137,6 +144,10 @@ export const ACCOUNT_DASHBOARDS: Record<
   // Agoda sees the same UAE cards for Gulf News x Agoda; its sidebar is unchanged.
   "agoda@marvelof.com": {
     performance_campaign_id: GULF_NEWS_X_AGODA,
+  },
+  // Rakuten: everything its role normally sees except the Dashboard.
+  "rakuten@marvelofcontent.com": {
+    hidden_nav_hrefs: ["/insights"],
   },
 }
 
@@ -155,8 +166,22 @@ export function getDashboardNavItemsForRole(
   return dashboardNavItems.filter(
     (item) =>
       item.allowed_roles.includes(resolved) &&
-      (!account?.nav_hrefs || account.nav_hrefs.includes(item.href))
+      (!account?.nav_hrefs || account.nav_hrefs.includes(item.href)) &&
+      !account?.hidden_nav_hrefs?.includes(item.href)
   )
+}
+
+/**
+ * Where an account whose sidebar has no Dashboard should land instead of /insights: its first
+ * sidebar link. Null when the Dashboard is visible.
+ */
+export function getHiddenDashboardFallbackHref(
+  role: string | null | undefined,
+  email: string | null | undefined
+): string | null {
+  const items = getDashboardNavItemsForRole(role, email)
+  if (items.some((item) => item.href === "/insights")) return null
+  return items[0]?.href ?? null
 }
 
 export function dashboardNavMatchesPath(pathname: string, href: string) {

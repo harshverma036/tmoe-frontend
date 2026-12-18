@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { useRouter } from "next/navigation"
 import { useQuery } from "@tanstack/react-query"
 import { format, subDays } from "date-fns"
 import { RefreshCw } from "lucide-react"
@@ -20,7 +21,11 @@ import {
   type ImpactBrandPerformanceRow,
 } from "@/lib/api/insights"
 import { AccountPerformanceDashboard } from "@/components/campaign/account-performance-dashboard"
-import { getAccountDashboard, UserRole } from "@/lib/dashboard-nav"
+import {
+  getAccountDashboard,
+  getHiddenDashboardFallbackHref,
+  UserRole,
+} from "@/lib/dashboard-nav"
 import { useDashboardUserRole } from "@/lib/hooks/use-dashboard-user-role"
 import {
   formatImpactInt as formatInt,
@@ -67,6 +72,14 @@ function toBrandDisplay(row: ImpactBrandPerformanceRow): BrandDisplayRow {
 
 export default function InsightsPage() {
   const { role, email, isReady } = useDashboardUserRole()
+  const router = useRouter()
+  // Accounts with the Dashboard hidden from their sidebar still land here after sign-in.
+  const hiddenDashboardFallback = isReady
+    ? getHiddenDashboardFallbackHref(role, email)
+    : null
+  useEffect(() => {
+    if (hiddenDashboardFallback) router.replace(hiddenDashboardFallback)
+  }, [hiddenDashboardFallback, router])
   const [startDate, setStartDate] = useState(() =>
     toInputDate(subDays(new Date(), 13)),
   )
@@ -135,17 +148,13 @@ export default function InsightsPage() {
     dayPage * dayPageSize + dayPageSize,
   )
 
-  if (!isReady) {
+  if (!isReady || hiddenDashboardFallback) {
     return <LoadingSkeleton variant="default" />
   }
 
-  const accountDashboard = getAccountDashboard(email)
-  if (accountDashboard) {
-    return (
-      <AccountPerformanceDashboard
-        campaignId={accountDashboard.performance_campaign_id}
-      />
-    )
+  const accountCampaignId = getAccountDashboard(email)?.performance_campaign_id
+  if (accountCampaignId) {
+    return <AccountPerformanceDashboard campaignId={accountCampaignId} />
   }
 
   if (!isAdmin) {
