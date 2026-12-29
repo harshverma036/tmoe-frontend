@@ -9,6 +9,7 @@ import {
   Megaphone,
   Network,
   Settings,
+  ShoppingBag,
   Store,
   Users,
   type LucideIcon,
@@ -93,6 +94,12 @@ export const dashboardNavItems: DashboardNavItem[] = [
     label: "AON",
     href: "/aon",
     icon: Network,
+    allowed_roles: [UserRole.ADMIN],
+  },
+  {
+    label: "Rakuten",
+    href: "/rakuten",
+    icon: ShoppingBag,
     allowed_roles: [UserRole.ADMIN],
   },
   {

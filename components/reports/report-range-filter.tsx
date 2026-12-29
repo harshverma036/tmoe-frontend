@@ -16,17 +16,40 @@ import {
   customRangeError,
   presetRange,
   REPORT_RANGE_PRESETS,
+  toApiDate,
   type ReportDateRange,
-  type ReportRangePreset,
 } from "@/lib/report-date-range"
+
+export type RangePresetOption = {
+  value: string
+  label: string
+  range: (today: Date) => ReportDateRange
+}
+
+const CUSTOM = "custom"
+
+const DEFAULT_PRESETS: RangePresetOption[] = REPORT_RANGE_PRESETS.flatMap(
+  ({ value, label }) =>
+    value === "custom"
+      ? []
+      : [{ value, label, range: (today: Date) => presetRange(value, today) }]
+)
 
 type ReportRangeFilterProps = {
   /** The range the report is showing. */
   value: ReportDateRange
   onChange: (range: ReportDateRange) => void
   /** The preset the page starts on; the page's initial `value` must match it. */
-  initialPreset?: Exclude<ReportRangePreset, "custom">
+  initialPreset?: string
+  /** The page's own presets, offered above Custom range. */
+  presets?: RangePresetOption[]
+  /** The current day, when the report's days do not follow local time. */
+  getToday?: () => Date
+  /** Refuse custom dates after today. */
+  noFuture?: boolean
 }
+
+const localToday = () => new Date()
 
 /**
  * Date range picker for the Reports page: a preset applies as soon as it is picked; a custom
@@ -36,22 +59,29 @@ export function ReportRangeFilter({
   value,
   onChange,
   initialPreset = "last_30_days",
+  presets = DEFAULT_PRESETS,
+  getToday = localToday,
+  noFuture = false,
 }: ReportRangeFilterProps) {
-  const [preset, setPreset] = useState<ReportRangePreset>(initialPreset)
+  const [preset, setPreset] = useState(initialPreset)
   const [draft, setDraft] = useState<ReportDateRange>(value)
 
-  const error = customRangeError(draft)
+  const latest = noFuture ? toApiDate(getToday()) : "9999-12-31"
+  const error =
+    customRangeError(draft) ??
+    (draft.end_date > latest ? "The end date cannot be in the future." : null)
   const unchanged =
     draft.start_date === value.start_date && draft.end_date === value.end_date
 
-  const pickPreset = (next: ReportRangePreset) => {
+  const pickPreset = (next: string) => {
     setPreset(next)
-    if (next === "custom") {
+    const option = presets.find((item) => item.value === next)
+    if (!option) {
       // Start from the dates on screen, so switching to Custom changes nothing by itself.
       setDraft(value)
       return
     }
-    onChange(presetRange(next, new Date()))
+    onChange(option.range(getToday()))
   }
 
   return (
@@ -60,22 +90,23 @@ export function ReportRangeFilter({
         <Label htmlFor="report-range">Date range</Label>
         <Select
           value={preset}
-          onValueChange={(next) => pickPreset(next as ReportRangePreset)}
+          onValueChange={pickPreset}
         >
           <SelectTrigger id="report-range" className="h-9 w-[170px]">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {REPORT_RANGE_PRESETS.map((option) => (
+            {presets.map((option) => (
               <SelectItem key={option.value} value={option.value}>
                 {option.label}
               </SelectItem>
             ))}
+            <SelectItem value={CUSTOM}>Custom range</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
-      {preset === "custom" ? (
+      {preset === CUSTOM ? (
         <>
           <div className="space-y-1.5">
             <Label htmlFor="report-start">Start</Label>
@@ -83,7 +114,7 @@ export function ReportRangeFilter({
               id="report-start"
               type="date"
               value={draft.start_date}
-              max={draft.end_date || "9999-12-31"}
+              max={draft.end_date || latest}
               onChange={(event) =>
                 setDraft((prev) => ({ ...prev, start_date: event.target.value }))
               }
@@ -97,7 +128,7 @@ export function ReportRangeFilter({
               type="date"
               value={draft.end_date}
               min={draft.start_date || undefined}
-              max="9999-12-31"
+              max={latest}
               onChange={(event) =>
                 setDraft((prev) => ({ ...prev, end_date: event.target.value }))
               }

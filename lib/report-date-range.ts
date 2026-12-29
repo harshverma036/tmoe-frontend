@@ -17,7 +17,7 @@ export const REPORT_RANGE_PRESETS: { value: ReportRangePreset; label: string }[]
 /** Both ends included, as `YYYY-MM-DD`: the form the report API takes. */
 export type ReportDateRange = { start_date: string; end_date: string }
 
-function toApiDate(date: Date) {
+export function toApiDate(date: Date) {
   return format(date, "yyyy-MM-dd")
 }
 
