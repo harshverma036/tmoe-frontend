@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   Link2,
   Megaphone,
+  Network,
   Settings,
   Store,
   Users,
@@ -86,6 +87,12 @@ export const dashboardNavItems: DashboardNavItem[] = [
     label: "Agoda",
     href: "/agoda",
     icon: BedDouble,
+    allowed_roles: [UserRole.ADMIN],
+  },
+  {
+    label: "AON",
+    href: "/aon",
+    icon: Network,
     allowed_roles: [UserRole.ADMIN],
   },
   {
