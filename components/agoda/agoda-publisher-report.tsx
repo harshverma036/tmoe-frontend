@@ -40,12 +40,38 @@ import {
   type AgodaPublisherTraffic,
 } from "@/lib/api/agoda"
 
-const METRICS: { key: keyof AgodaPublisherTraffic; label: string }[] = [
-  { key: "unique_visitors", label: "Unique visitors to Agoda" },
-  { key: "clicks", label: "Clicks" },
-  { key: "page_views", label: "Page views" },
-  { key: "publisher_unique_users", label: "Unique users on publisher" },
-]
+type Metric = { key: keyof AgodaPublisherTraffic; label: string }
+
+/** The four columns; only the first label differs between brands. */
+function metricsFor(visitorsLabel: string): Metric[] {
+  return [
+    { key: "unique_visitors", label: visitorsLabel },
+    { key: "clicks", label: "Clicks" },
+    { key: "page_views", label: "Page views" },
+    { key: "publisher_unique_users", label: "Unique users on publisher" },
+  ]
+}
+
+/** What differs between the Agoda report and another brand's copy of it. */
+export type PublisherReportConfig = {
+  queryKey: readonly unknown[]
+  fetchReport: () => Promise<AgodaPublisherReport | null>
+  /** Label of the `unique_visitors` column. */
+  visitorsLabel: string
+  /** Under "By publisher": which figures are estimates. */
+  publisherNote: string
+  /** Shown before the first figures are in. */
+  emptyText: string
+}
+
+const AGODA_CONFIG: PublisherReportConfig = {
+  queryKey: agodaQueryKeys.publisherReport,
+  fetchReport: fetchAgodaPublisherReport,
+  visitorsLabel: "Unique visitors to Agoda",
+  publisherNote: "All traffic figures are modelled estimates and change daily.",
+  emptyText:
+    "The report appears once unique visitors and published articles are available.",
+}
 
 type ReportTab = "publisher" | "article"
 
@@ -57,31 +83,42 @@ const TABS: { value: ReportTab; label: string }[] = [
 const ALL = "ALL"
 const PAGE_SIZE = 25
 
-function MetricHeads() {
-  return METRICS.map(({ key, label }) => (
+function MetricHeads({ metrics }: { metrics: Metric[] }) {
+  return metrics.map(({ key, label }) => (
     <TableHead key={key} className="text-right">
       {label}
     </TableHead>
   ))
 }
 
-function MetricCells({ traffic }: { traffic: AgodaPublisherTraffic }) {
-  return METRICS.map(({ key }) => (
+function MetricCells({
+  traffic,
+  metrics,
+}: {
+  traffic: AgodaPublisherTraffic
+  metrics: Metric[]
+}) {
+  return metrics.map(({ key }) => (
     <TableCell key={key} className="text-right tabular-nums">
       {formatInt(traffic[key])}
     </TableCell>
   ))
 }
 
-function ByPublisher({ report }: { report: AgodaPublisherReport }) {
+type ViewProps = {
+  report: AgodaPublisherReport
+  metrics: Metric[]
+  note: string
+}
+
+function ByPublisher({ report, metrics, note }: ViewProps) {
   return (
     <Card>
       <CardHeader>
         <CardTitle>By publisher</CardTitle>
         <CardDescription>
           {formatInt(report.publishers.length)} publishers,{" "}
-          {formatInt(report.totals.articles)} articles. All traffic figures are
-          modelled estimates and change daily.
+          {formatInt(report.totals.articles)} articles. {note}
         </CardDescription>
       </CardHeader>
       <CardContent className="overflow-x-auto">
@@ -90,7 +127,7 @@ function ByPublisher({ report }: { report: AgodaPublisherReport }) {
             <TableRow>
               <TableHead>Publisher</TableHead>
               <TableHead className="text-right">Articles</TableHead>
-              <MetricHeads />
+              <MetricHeads metrics={metrics} />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -102,7 +139,7 @@ function ByPublisher({ report }: { report: AgodaPublisherReport }) {
                 <TableCell className="text-right tabular-nums">
                   {formatInt(publisher.articles)}
                 </TableCell>
-                <MetricCells traffic={publisher} />
+                <MetricCells traffic={publisher} metrics={metrics} />
               </TableRow>
             ))}
           </TableBody>
@@ -112,7 +149,7 @@ function ByPublisher({ report }: { report: AgodaPublisherReport }) {
               <TableCell className="text-right tabular-nums">
                 {formatInt(report.totals.articles)}
               </TableCell>
-              <MetricCells traffic={report.totals} />
+              <MetricCells traffic={report.totals} metrics={metrics} />
             </TableRow>
           </TableFooter>
         </Table>
@@ -121,7 +158,7 @@ function ByPublisher({ report }: { report: AgodaPublisherReport }) {
   )
 }
 
-function ByArticle({ report }: { report: AgodaPublisherReport }) {
+function ByArticle({ report, metrics }: Omit<ViewProps, "note">) {
   const [publisherId, setPublisherId] = useState(ALL)
   const [page, setPage] = useState(1)
 
@@ -177,7 +214,7 @@ function ByArticle({ report }: { report: AgodaPublisherReport }) {
               <TableRow>
                 <TableHead>Article</TableHead>
                 <TableHead>Publisher</TableHead>
-                <MetricHeads />
+                <MetricHeads metrics={metrics} />
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -195,7 +232,7 @@ function ByArticle({ report }: { report: AgodaPublisherReport }) {
                     </a>
                   </TableCell>
                   <TableCell>{article.publisher_name}</TableCell>
-                  <MetricCells traffic={article} />
+                  <MetricCells traffic={article} metrics={metrics} />
                 </TableRow>
               ))}
             </TableBody>
@@ -207,7 +244,10 @@ function ByArticle({ report }: { report: AgodaPublisherReport }) {
                 <TableCell>
                   {publisher?.publisher_name ?? "All publishers"}
                 </TableCell>
-                <MetricCells traffic={publisher ?? report.totals} />
+                <MetricCells
+                  traffic={publisher ?? report.totals}
+                  metrics={metrics}
+                />
               </TableRow>
             </TableFooter>
           </Table>
@@ -226,12 +266,20 @@ function ByArticle({ report }: { report: AgodaPublisherReport }) {
   )
 }
 
-/** The Agoda account's estimated traffic: totals, then a tab by publisher and one by article. */
-export function AgodaPublisherReportView() {
+/**
+ * A brand's estimated traffic: totals, then a tab by publisher and one by article. Agoda's by
+ * default; Grab Travel passes its own fetcher and labels.
+ */
+export function AgodaPublisherReportView({
+  config = AGODA_CONFIG,
+}: {
+  config?: PublisherReportConfig
+} = {}) {
   const [tab, setTab] = useState<ReportTab>("publisher")
+  const metrics = metricsFor(config.visitorsLabel)
   const reportQuery = useQuery({
-    queryKey: agodaQueryKeys.publisherReport,
-    queryFn: fetchAgodaPublisherReport,
+    queryKey: config.queryKey,
+    queryFn: config.fetchReport,
     staleTime: 0,
   })
 
@@ -252,10 +300,7 @@ export function AgodaPublisherReportView() {
       <Card>
         <CardHeader>
           <CardTitle>No report yet</CardTitle>
-          <CardDescription>
-            The report appears once unique visitors and published articles are
-            available.
-          </CardDescription>
+          <CardDescription>{config.emptyText}</CardDescription>
         </CardHeader>
       </Card>
     )
@@ -264,7 +309,7 @@ export function AgodaPublisherReportView() {
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {METRICS.map(({ key, label }) => (
+        {metrics.map(({ key, label }) => (
           <MetricCard
             key={key}
             label={label}
@@ -276,9 +321,13 @@ export function AgodaPublisherReportView() {
       <FilterTabs tabs={TABS} value={tab} onChange={setTab} label="Report" />
 
       {tab === "publisher" ? (
-        <ByPublisher report={report} />
+        <ByPublisher
+          report={report}
+          metrics={metrics}
+          note={config.publisherNote}
+        />
       ) : (
-        <ByArticle report={report} />
+        <ByArticle report={report} metrics={metrics} />
       )}
     </div>
   )

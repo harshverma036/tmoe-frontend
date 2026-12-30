@@ -9,6 +9,7 @@ import {
   Megaphone,
   Network,
   Newspaper,
+  Plane,
   Settings,
   ShoppingBag,
   Store,
@@ -94,6 +95,12 @@ export const dashboardNavItems: DashboardNavItem[] = [
     allowed_roles: [UserRole.ADMIN],
   },
   {
+    label: "Grab Travel",
+    href: "/grab-travel",
+    icon: Plane,
+    allowed_roles: [UserRole.ADMIN],
+  },
+  {
     label: "AON",
     href: "/aon",
     icon: Network,
@@ -148,6 +155,7 @@ export function normalizeUserRole(
  * - `nav_hrefs`: trims the sidebar to only these links.
  * - `hidden_nav_hrefs`: drops these links from the sidebar.
  * - `extra_nav_hrefs`: adds these `account_only` links to the sidebar.
+ * - `publisher_report`: which brand's figures /publisher-report shows (Agoda's by default).
  * Hidden pages still open by URL, except the Dashboard (/insights): it is where sign-in and
  * the logo land, so when it is hidden it forwards to the account's first sidebar link.
  */
@@ -160,6 +168,7 @@ export const ACCOUNT_DASHBOARDS: Record<
     hidden_nav_hrefs?: string[]
     extra_nav_hrefs?: string[]
     performance_campaign_id?: string
+    publisher_report?: "agoda" | "grab-travel"
   }
 > = {
   // Gulf News sees its Gulf News x Agoda UAE bookings cards, with a two-link sidebar.
@@ -171,6 +180,12 @@ export const ACCOUNT_DASHBOARDS: Record<
   "agoda@marvelof.com": {
     extra_nav_hrefs: ["/publisher-report"],
     performance_campaign_id: GULF_NEWS_X_AGODA,
+  },
+  // Grab Travel: its sidebar adds the Publisher Report, built from the Grab Tourist Excel
+  // uploaded under the admin's Grab Travel page.
+  "grab.travel@marvelofcontent.com": {
+    extra_nav_hrefs: ["/publisher-report"],
+    publisher_report: "grab-travel",
   },
   // Rakuten: everything its role normally sees except the Dashboard.
   "rakuten@marvelofcontent.com": {

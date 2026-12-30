@@ -1,6 +1,7 @@
 "use client"
 
 import { AgodaPublisherReportView } from "@/components/agoda/agoda-publisher-report"
+import { GrabTravelPublisherReport } from "@/components/grab-travel/grab-travel-publisher-report"
 import { PageHeader } from "@/components/layout/page-header"
 import {
   Card,
@@ -16,7 +17,8 @@ export default function PublisherReportPage() {
   const { email, isReady } = useDashboardUserRole()
 
   if (!isReady) return <LoadingSkeleton className="h-48 w-full" />
-  if (!getAccountDashboard(email)?.extra_nav_hrefs?.includes("/publisher-report")) {
+  const account = getAccountDashboard(email)
+  if (!account?.extra_nav_hrefs?.includes("/publisher-report")) {
     return (
       <Card>
         <CardHeader>
@@ -27,6 +29,10 @@ export default function PublisherReportPage() {
         </CardHeader>
       </Card>
     )
+  }
+
+  if (account.publisher_report === "grab-travel") {
+    return <GrabTravelPublisherReport />
   }
 
   return (
