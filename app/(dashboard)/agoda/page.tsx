@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query"
 import { Upload } from "lucide-react"
 
 import { AgodaBookingsReport } from "@/components/agoda/agoda-bookings-report"
+import { UniqueVisitorsButton } from "@/components/agoda/unique-visitors-button"
 import { PageHeader } from "@/components/layout/page-header"
 import { Button } from "@/components/ui/button"
 import {
@@ -64,11 +65,14 @@ export default function AgodaReportPage() {
             : "Bookings and commission from Agoda Partners, imported from its CSV export."
         }
         actions={
-          <Button asChild variant="outline" className="gap-2">
-            <Link href="/agoda/import">
-              <Upload className="size-4" /> Import CSV
-            </Link>
-          </Button>
+          <>
+            <UniqueVisitorsButton />
+            <Button asChild variant="outline" className="gap-2">
+              <Link href="/agoda/import">
+                <Upload className="size-4" /> Import CSV
+              </Link>
+            </Button>
+          </>
         }
       />
 

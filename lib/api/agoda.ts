@@ -60,6 +60,37 @@ export type AgodaMeta = {
   destination_countries: { name: string; bookings: number }[]
 }
 
+/** Figures an admin types in by hand; null until one is entered. */
+export type AgodaManualStats = {
+  unique_visitors: number | null
+}
+
+/** Estimated traffic, worked back from the unique visitors Agoda received. */
+export type AgodaPublisherTraffic = {
+  unique_visitors: number
+  clicks: number
+  page_views: number
+  publisher_unique_users: number
+}
+
+export type AgodaPublisherReport = {
+  totals: AgodaPublisherTraffic & { articles: number }
+  /** Most articles first. */
+  publishers: (AgodaPublisherTraffic & {
+    publisher_id: string
+    publisher_name: string
+    articles: number
+  })[]
+  /** Most page views first. */
+  articles: (AgodaPublisherTraffic & {
+    url: string
+    title: string
+    link: string
+    publisher_id: string
+    publisher_name: string
+  })[]
+}
+
 export type AgodaBooking = {
   booking_id: string
   site_id: string
@@ -161,6 +192,8 @@ export type AgodaImportRecord = {
 export const agodaQueryKeys = {
   all: ["agoda"] as const,
   meta: ["agoda", "meta"] as const,
+  manualStats: ["agoda", "manual-stats"] as const,
+  publisherReport: ["agoda", "publisher-report"] as const,
   report: ["agoda", "report"] as const,
   bookings: ["agoda", "bookings"] as const,
   imports: ["agoda", "imports"] as const,
@@ -178,6 +211,24 @@ function clean<T extends Record<string, unknown>>(params: T) {
 export async function fetchAgodaMeta(): Promise<AgodaMeta> {
   const response = await apiConfig.get("/api/agoda/meta")
   return response.data.data as AgodaMeta
+}
+
+export async function fetchAgodaManualStats(): Promise<AgodaManualStats> {
+  const response = await apiConfig.get("/api/agoda/manual-stats")
+  return response.data.data as AgodaManualStats
+}
+
+export async function updateAgodaManualStats(
+  stats: { unique_visitors: number }
+): Promise<AgodaManualStats> {
+  const response = await apiConfig.patch("/api/agoda/manual-stats", stats)
+  return response.data.data as AgodaManualStats
+}
+
+/** Null until an admin has entered the unique visitors. */
+export async function fetchAgodaPublisherReport(): Promise<AgodaPublisherReport | null> {
+  const response = await apiConfig.get("/api/agoda/publisher-report")
+  return (response.data.data ?? null) as AgodaPublisherReport | null
 }
 
 export async function fetchAgodaReport(

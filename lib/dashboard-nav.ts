@@ -8,6 +8,7 @@ import {
   Link2,
   Megaphone,
   Network,
+  Newspaper,
   Settings,
   ShoppingBag,
   Store,
@@ -33,6 +34,8 @@ export interface DashboardNavItem {
   href: string
   icon: LucideIcon
   allowed_roles: UserRole[]
+  /** Shown only to accounts that list this link in `extra_nav_hrefs`. */
+  account_only?: boolean
 }
 
 export const dashboardNavItems: DashboardNavItem[] = [
@@ -109,6 +112,13 @@ export const dashboardNavItems: DashboardNavItem[] = [
     allowed_roles: [UserRole.ADMIN],
   },
   {
+    label: "Publisher Report",
+    href: "/publisher-report",
+    icon: Newspaper,
+    allowed_roles: [UserRole.BRAND],
+    account_only: true,
+  },
+  {
     label: "Settings",
     href: "/settings",
     icon: Settings,
@@ -137,6 +147,7 @@ export function normalizeUserRole(
  *   same view as its publisher Performance tab).
  * - `nav_hrefs`: trims the sidebar to only these links.
  * - `hidden_nav_hrefs`: drops these links from the sidebar.
+ * - `extra_nav_hrefs`: adds these `account_only` links to the sidebar.
  * Hidden pages still open by URL, except the Dashboard (/insights): it is where sign-in and
  * the logo land, so when it is hidden it forwards to the account's first sidebar link.
  */
@@ -147,6 +158,7 @@ export const ACCOUNT_DASHBOARDS: Record<
   {
     nav_hrefs?: string[]
     hidden_nav_hrefs?: string[]
+    extra_nav_hrefs?: string[]
     performance_campaign_id?: string
   }
 > = {
@@ -155,8 +167,9 @@ export const ACCOUNT_DASHBOARDS: Record<
     nav_hrefs: ["/insights", "/campaign"],
     performance_campaign_id: GULF_NEWS_X_AGODA,
   },
-  // Agoda sees the same UAE cards for Gulf News x Agoda; its sidebar is unchanged.
+  // Agoda sees the same UAE cards for Gulf News x Agoda; its sidebar adds the Publisher Report.
   "agoda@marvelof.com": {
+    extra_nav_hrefs: ["/publisher-report"],
     performance_campaign_id: GULF_NEWS_X_AGODA,
   },
   // Rakuten: everything its role normally sees except the Dashboard.
@@ -180,6 +193,7 @@ export function getDashboardNavItemsForRole(
   return dashboardNavItems.filter(
     (item) =>
       item.allowed_roles.includes(resolved) &&
+      (!item.account_only || account?.extra_nav_hrefs?.includes(item.href)) &&
       (!account?.nav_hrefs || account.nav_hrefs.includes(item.href)) &&
       !account?.hidden_nav_hrefs?.includes(item.href)
   )
