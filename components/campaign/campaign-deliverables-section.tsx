@@ -7,6 +7,13 @@ import { format, parseISO } from "date-fns"
 import { CheckCircle2, Loader2, Rss } from "lucide-react"
 import toast from "react-hot-toast"
 
+import {
+  DeliverablesFilterBar,
+  EMPTY_DELIVERABLE_FILTERS,
+  filterDeliverables,
+  type DeliverableFilters,
+} from "@/components/campaign/deliverables-filters"
+import { ZoomableImage } from "@/components/common/media-lightbox"
 import { ConfirmDialog } from "@/components/common/ConfirmDialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -65,6 +72,9 @@ function sourceLabel(source?: DeliverableSource): string | null {
   return null
 }
 
+/** Matches MAX_MANUAL_URLS_PER_SUBMIT on the backend's SubmitManualUrlsDto. */
+const MAX_MANUAL_URLS = 200
+
 function parseUrlsFromText(text: string): string[] {
   return [
     ...new Set(
@@ -106,13 +116,15 @@ export function CampaignDeliverablesSection({
     action: "reject" | "needs-revision"
   } | null>(null)
   const [reviewNote, setReviewNote] = useState("")
+  const [filters, setFilters] = useState<DeliverableFilters>(EMPTY_DELIVERABLE_FILTERS)
 
   const { data, isLoading } = useQuery({
     queryKey: deliverablesQueryKey(campaignId),
     queryFn: () => fetchDeliverables(campaignId),
     enabled:
       Boolean(campaign.operational_at) &&
-      ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status),
+      (role === UserRole.ADMIN ||
+        ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status)),
   })
 
   const invalidate = () => {
@@ -126,7 +138,8 @@ export function CampaignDeliverablesSection({
     enabled:
       role === UserRole.ADMIN &&
       Boolean(campaign.operational_at) &&
-      ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status),
+      (role === UserRole.ADMIN ||
+        ["ACTIVE", "PAUSED", "COMPLETED", "DRAFT"].includes(campaign.status)),
   })
 
   const rssSyncMutation = useMutation({
@@ -164,8 +177,19 @@ export function CampaignDeliverablesSection({
         )
       }
     },
-    onError: (e: AxiosError<{ message?: string }>) => {
-      toast.error(e.response?.data?.message ?? "Could not add URLs")
+    onError: (
+      e: AxiosError<{
+        message?: string
+        errors?: { url: string; message: string }[]
+      }>,
+    ) => {
+      // Every URL rejected comes back as 400 with per-URL reasons; show the first one.
+      const errors = e.response?.data?.errors
+      toast.error(
+        errors?.length
+          ? `No URLs were added (${errors.length} skipped): ${errors[0]?.message}`
+          : (e.response?.data?.message ?? "Could not add URLs"),
+      )
     },
   })
 
@@ -230,6 +254,7 @@ export function CampaignDeliverablesSection({
 
   const items = data?.items ?? []
   const summary = data?.summary
+  const shownItems = filterDeliverables(items, filters)
 
   return (
     <div className="space-y-4">
@@ -264,10 +289,17 @@ export function CampaignDeliverablesSection({
               onAdminPublisherChange={setAdminPublisherId}
               publishers={campaign.publishers ?? []}
               pending={manualUrlsMutation.isPending}
+              pendingCount={manualUrlsMutation.variables?.length ?? 0}
               onSubmit={() => {
                 const urls = parseUrlsFromText(manualUrlsText)
                 if (urls.length === 0) {
                   toast.error("Enter at least one article URL")
+                  return
+                }
+                if (urls.length > MAX_MANUAL_URLS) {
+                  toast.error(
+                    `That's ${urls.length} URLs — add at most ${MAX_MANUAL_URLS} at a time`,
+                  )
                   return
                 }
                 if (role === UserRole.ADMIN && !adminPublisherId) {
@@ -318,34 +350,47 @@ export function CampaignDeliverablesSection({
                 : "No deliverables defined for this campaign yet."}
             </p>
           ) : (
-            <ul className="space-y-3">
-              {items.map((d) => (
-                <DeliverableRow
-                  key={d.id}
-                  deliverable={d}
-                  role={role}
-                  url={urlById[d.id] ?? ""}
-                  onUrlChange={(v) =>
-                    setUrlById((prev) => ({ ...prev, [d.id]: v }))
-                  }
-                  onSubmit={() => {
-                    const url = urlById[d.id]?.trim()
-                    if (!url) {
-                      toast.error("Enter a valid URL")
-                      return
+            <>
+              <DeliverablesFilterBar
+                items={items}
+                filters={filters}
+                onChange={setFilters}
+                shown={shownItems.length}
+              />
+              {shownItems.length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No articles match these filters.
+                </p>
+              ) : null}
+              <ul className="space-y-3">
+                {shownItems.map((d) => (
+                  <DeliverableRow
+                    key={d.id}
+                    deliverable={d}
+                    role={role}
+                    url={urlById[d.id] ?? ""}
+                    onUrlChange={(v) =>
+                      setUrlById((prev) => ({ ...prev, [d.id]: v }))
                     }
-                    submitMutation.mutate({ id: d.id, url })
-                  }}
-                  submitPending={submitMutation.isPending}
-                  onApprove={() => approveMutation.mutate(d.id)}
-                  approvePending={approveMutation.isPending}
-                  onReject={() => setReviewAction({ id: d.id, action: "reject" })}
-                  onNeedsRevision={() =>
-                    setReviewAction({ id: d.id, action: "needs-revision" })
-                  }
-                />
-              ))}
-            </ul>
+                    onSubmit={() => {
+                      const url = urlById[d.id]?.trim()
+                      if (!url) {
+                        toast.error("Enter a valid URL")
+                        return
+                      }
+                      submitMutation.mutate({ id: d.id, url })
+                    }}
+                    submitPending={submitMutation.isPending}
+                    onApprove={() => approveMutation.mutate(d.id)}
+                    approvePending={approveMutation.isPending}
+                    onReject={() => setReviewAction({ id: d.id, action: "reject" })}
+                    onNeedsRevision={() =>
+                      setReviewAction({ id: d.id, action: "needs-revision" })
+                    }
+                  />
+                ))}
+              </ul>
+            </>
           )}
 
           {role === UserRole.BRAND ? (
@@ -466,9 +511,9 @@ function DeliverableRow({
       </div>
 
       {d.thumbnail_url && (role !== UserRole.BRAND || isDelivered) ? (
-        <img
+        <ZoomableImage
           src={d.thumbnail_url}
-          alt=""
+          title={d.article_title ?? "Article image"}
           className="h-20 w-32 rounded-md object-cover"
         />
       ) : null}
@@ -477,13 +522,13 @@ function DeliverableRow({
       d.submitted_url &&
       role !== UserRole.BRAND ? (
         <p className="text-muted-foreground text-xs">
-          Fetching article details from RSS feed…
+          Fetching article details…
         </p>
       ) : null}
 
       {d.metadata_status === "FAILED" && role !== UserRole.BRAND ? (
         <p className="text-muted-foreground text-xs">
-          Could not load metadata from feed — link is still recorded.
+          Could not load article details — link is still recorded.
         </p>
       ) : null}
 
@@ -508,9 +553,13 @@ function DeliverableRow({
         </a>
       ) : null}
 
-      {d.submitted_at && role !== UserRole.BRAND ? (
+      {d.published_at || (d.submitted_at && role !== UserRole.BRAND) ? (
         <p className="text-muted-foreground text-xs">
-          Submitted {fmtDate(d.submitted_at)}
+          {d.published_at ? `Published ${fmtDate(d.published_at)}` : null}
+          {d.published_at && d.submitted_at && role !== UserRole.BRAND ? " · " : null}
+          {d.submitted_at && role !== UserRole.BRAND
+            ? `Submitted ${fmtDate(d.submitted_at)}`
+            : null}
         </p>
       ) : null}
 
@@ -579,6 +628,7 @@ function ManualUrlsForm({
   onAdminPublisherChange,
   publishers,
   pending,
+  pendingCount,
   onSubmit,
 }: {
   role: UserRole
@@ -588,6 +638,7 @@ function ManualUrlsForm({
   onAdminPublisherChange: (v: string) => void
   publishers: Campaign["publishers"]
   pending: boolean
+  pendingCount: number
   onSubmit: () => void
 }) {
   return (
@@ -636,7 +687,12 @@ function ManualUrlsForm({
       />
       <Button type="button" size="sm" disabled={pending} onClick={onSubmit}>
         {pending ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-        Add article(s)
+        {/* Each article page is fetched server-side, so a long paste can take a minute. */}
+        {pending && pendingCount > 20
+          ? `Adding ${pendingCount} articles… this can take a minute`
+          : pending
+            ? "Adding…"
+            : "Add article(s)"}
       </Button>
     </div>
   )

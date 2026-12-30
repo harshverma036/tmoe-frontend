@@ -10,14 +10,19 @@ import { format, parseISO } from "date-fns"
 import {
   ArrowLeft,
   CheckCircle2,
+  ChevronDown,
   Loader2,
   Pencil,
   Send,
+  Trash2,
+  X,
   XCircle,
 } from "lucide-react"
 import toast from "react-hot-toast"
 
+import { AdminCampaignEditForm } from "@/components/campaign/admin-campaign-edit-form"
 import { CampaignBriefForm } from "@/components/campaign/campaign-brief-form"
+import { CampaignContentPlacementSection } from "@/components/campaign/campaign-content-placement-section"
 import { CampaignDeliverablesSection } from "@/components/campaign/campaign-deliverables-section"
 import { CampaignPerformancePanel } from "@/components/campaign/campaign-performance-panel"
 import { RoiEstimatorWidget } from "@/components/campaign/roi-estimator-widget"
@@ -38,6 +43,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import { Separator } from "@/components/ui/separator"
 import { Textarea } from "@/components/ui/textarea"
@@ -49,8 +61,10 @@ import {
   campaignHistoryQueryKey,
   campaignQueryKey,
   campaignsQueryKeyRoot,
+  deleteCampaign,
   fetchCampaignById,
   fetchCampaignHistory,
+  removePublisher,
   reviewCampaign,
   submitCampaignForReview,
   transitionCampaignStatus,
@@ -62,6 +76,8 @@ import { UserRole } from "@/lib/dashboard-nav"
 import { useDashboardUserRole } from "@/lib/hooks/use-dashboard-user-role"
 import { cn } from "@/lib/utils"
 import { PublisherMultiSelect } from "@/components/campaign/publisher-multi-select"
+import { CampaignApplicationsPanel } from "@/components/campaign/campaign-applications-panel"
+import { CampaignAeoSection } from "@/components/campaign/campaign-aeo-section"
 import { fetchPublishersForAssignment } from "@/lib/api/publisher-search"
 import { getUserIdFromCookie } from "@/lib/user-info-cookie"
 import type { CampaignPublisherAssignment } from "@/lib/campaign.types"
@@ -84,6 +100,22 @@ const OPERATIONAL_STEPS: CampaignStatus[] = [
   "ACTIVE",
   "PAUSED",
   "COMPLETED",
+]
+
+/** Statuses an admin can set directly (any order) — mirrors the backend rules. */
+const ADMIN_BRIEF_STATUSES: CampaignStatus[] = [
+  "DRAFT",
+  "UNDER_REVIEW",
+  "APPROVED",
+  "REJECTED",
+  "CANCELLED",
+]
+const ADMIN_OPERATIONAL_STATUSES: CampaignStatus[] = [
+  "DRAFT",
+  "ACTIVE",
+  "PAUSED",
+  "COMPLETED",
+  "CANCELLED",
 ]
 
 const PUBLISHER_ASSIGNMENT_RESPONSE_STATUSES: CampaignStatus[] = [
@@ -112,14 +144,16 @@ function DetailBlock({
   return (
     <div
       className={cn(
-        "animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both duration-500 rounded-xl border border-border/80 bg-card/80 p-4 shadow-sm backdrop-blur-sm",
+        "animate-in fade-in-0 slide-in-from-bottom-2 fill-mode-both min-w-0 duration-500 overflow-hidden rounded-xl border border-border/80 bg-card/80 p-4 shadow-sm backdrop-blur-sm",
         delayClass,
       )}
     >
       <p className="text-muted-foreground text-xs font-semibold tracking-wide uppercase">
         {label}
       </p>
-      <div className="mt-2 text-sm leading-relaxed">{children}</div>
+      <div className="mt-2 min-w-0 text-sm leading-relaxed wrap-break-word">
+        {children}
+      </div>
     </div>
   )
 }
@@ -130,6 +164,10 @@ export function CampaignDetailClient({ id }: { id: string }) {
   const queryClient = useQueryClient()
   const [userId, setUserId] = useState<string | null>(null)
   const [editOpen, setEditOpen] = useState(false)
+  const [adminEditOpen, setAdminEditOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [removeTarget, setRemoveTarget] =
+    useState<CampaignPublisherAssignment | null>(null)
   const [formSnapshot, setFormSnapshot] =
     useState<CampaignBriefFormValues | null>(null)
   const [reviewChoice, setReviewChoice] = useState<"APPROVED" | "REJECTED" | null>(
@@ -137,9 +175,9 @@ export function CampaignDetailClient({ id }: { id: string }) {
   )
   const [statusChoice, setStatusChoice] = useState<CampaignStatus | null>(null)
   const [statusNote, setStatusNote] = useState("")
-  const [detailTab, setDetailTab] = useState<"overview" | "performance" | "content">(
-    "overview",
-  )
+  const [detailTab, setDetailTab] = useState<
+    "overview" | "performance" | "content" | "content_placement" | "applications"
+  >("overview")
   const [publisherSearch, setPublisherSearch] = useState("")
   const [pickPublishers, setPickPublishers] = useState<string[]>([])
   const [declineOpen, setDeclineOpen] = useState(false)
@@ -265,6 +303,32 @@ export function CampaignDetailClient({ id }: { id: string }) {
     onError: () => toast.error("Could not assign publishers"),
   })
 
+  const deleteMutation = useMutation({
+    mutationFn: () => deleteCampaign(id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: campaignsQueryKeyRoot })
+      toast.success("Campaign deleted")
+      setDeleteOpen(false)
+      router.push("/campaign")
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(error.response?.data?.message ?? "Could not delete campaign")
+    },
+  })
+
+  const removePublisherMutation = useMutation({
+    mutationFn: (publisherProfileId: string) =>
+      removePublisher(id, publisherProfileId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: campaignQueryKey(id) })
+      toast.success("Publisher removed")
+      setRemoveTarget(null)
+    },
+    onError: (error: AxiosError<{ message?: string }>) => {
+      toast.error(error.response?.data?.message ?? "Could not remove publisher")
+    },
+  })
+
   const myAssignment = useMemo(
     () => findMyPublisherAssignment(campaign?.publishers, userId),
     [campaign?.publishers, userId],
@@ -313,18 +377,38 @@ export function CampaignDetailClient({ id }: { id: string }) {
   const hasAcceptedAssignment =
     role === UserRole.PUBLISHER && Boolean(myAssignment?.accepted_at)
 
+  // A parent brand can open its sub-brands' campaigns but only the owning brand changes them.
+  const isSubBrandCampaign =
+    role === UserRole.BRAND &&
+    Boolean(userId) &&
+    Boolean(campaign.brand_profile?.user_id) &&
+    campaign.brand_profile?.user_id !== userId
   const canBrandEdit =
     role === UserRole.BRAND &&
+    !isSubBrandCampaign &&
     isBrief &&
     (campaign.status === "DRAFT" || campaign.status === "REJECTED")
   const canSubmit =
-    role === UserRole.BRAND && isBrief && campaign.status === "DRAFT"
-  const canReview =
-    role === UserRole.ADMIN && isBrief && campaign.status === "UNDER_REVIEW"
-  const canConvert =
-    role === UserRole.ADMIN &&
+    role === UserRole.BRAND &&
+    !isSubBrandCampaign &&
     isBrief &&
-    campaign.status === "APPROVED"
+    campaign.status === "DRAFT"
+  const isAdmin = role === UserRole.ADMIN
+  // Admins can approve/reject or convert a brief at any stage.
+  const canApprove = isAdmin && isBrief && campaign.status !== "APPROVED"
+  const canReject = isAdmin && isBrief && campaign.status !== "REJECTED"
+  const canConvert = isAdmin && isBrief
+  const adminStatusOptions = isAdmin
+    ? (isBrief ? ADMIN_BRIEF_STATUSES : ADMIN_OPERATIONAL_STATUSES).filter(
+        (s) => s !== campaign.status,
+      )
+    : []
+
+  const showApplicationsTab =
+    role === UserRole.ADMIN &&
+    isOperational &&
+    campaign.status === "ACTIVE" &&
+    !(campaign.publishers && campaign.publishers.length > 0)
 
   const adminStatusActions: { status: CampaignStatus; label: string }[] = []
   if (role === UserRole.ADMIN && isOperational) {
@@ -341,7 +425,13 @@ export function CampaignDetailClient({ id }: { id: string }) {
   }
 
   return (
-    <div className="animate-in fade-in-0 slide-in-from-bottom-1 duration-500 mx-auto max-w-4xl space-y-8">
+    <div
+      className={cn(
+        "animate-in fade-in-0 slide-in-from-bottom-1 duration-500 mx-auto space-y-8",
+        // Reports are wide tables and charts; the other tabs read better narrow.
+        detailTab === "performance" ? "max-w-6xl" : "max-w-4xl",
+      )}
+    >
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="sm" asChild className="-ml-2 gap-1">
           <Link href="/campaign">
@@ -369,6 +459,9 @@ export function CampaignDetailClient({ id }: { id: string }) {
             {campaign.brand_profile ? (
               <p className="text-muted-foreground text-sm">
                 Brand: {campaign.brand_profile.brand_name}
+                {isSubBrandCampaign
+                  ? " (sub-brand, view only: its own account manages this campaign)"
+                  : null}
               </p>
             ) : null}
             <p className="text-muted-foreground text-sm tabular-nums">
@@ -404,29 +497,41 @@ export function CampaignDetailClient({ id }: { id: string }) {
                 Submit for review
               </Button>
             ) : null}
-            {canReview ? (
-              <>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  className="gap-1.5"
-                  onClick={() => setReviewChoice("APPROVED")}
-                >
-                  <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
-                  Approve
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="destructive"
-                  className="gap-1.5"
-                  onClick={() => setReviewChoice("REJECTED")}
-                >
-                  <XCircle className="size-3.5" aria-hidden />
-                  Reject
-                </Button>
-              </>
+            {isAdmin ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-1.5"
+                onClick={() => setAdminEditOpen(true)}
+              >
+                <Pencil className="size-3.5" aria-hidden />
+                Edit
+              </Button>
+            ) : null}
+            {canApprove ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="gap-1.5"
+                onClick={() => setReviewChoice("APPROVED")}
+              >
+                <CheckCircle2 className="size-3.5 text-emerald-600" aria-hidden />
+                Approve
+              </Button>
+            ) : null}
+            {canReject ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="gap-1.5"
+                onClick={() => setReviewChoice("REJECTED")}
+              >
+                <XCircle className="size-3.5" aria-hidden />
+                Reject
+              </Button>
             ) : null}
             {canConvert ? (
               <Button asChild size="sm">
@@ -444,6 +549,38 @@ export function CampaignDetailClient({ id }: { id: string }) {
                 {a.label}
               </Button>
             ))}
+            {adminStatusOptions.length ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" size="sm" variant="outline" className="gap-1.5">
+                    Set status
+                    <ChevronDown className="size-3.5" aria-hidden />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-44">
+                  <DropdownMenuLabel className="text-muted-foreground text-xs font-normal">
+                    Move to any status
+                  </DropdownMenuLabel>
+                  {adminStatusOptions.map((s) => (
+                    <DropdownMenuItem key={s} onSelect={() => setStatusChoice(s)}>
+                      {statusLabel(s)}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            {isAdmin ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-destructive hover:text-destructive gap-1.5"
+                onClick={() => setDeleteOpen(true)}
+              >
+                <Trash2 className="size-3.5" aria-hidden />
+                Delete
+              </Button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -514,8 +651,12 @@ export function CampaignDetailClient({ id }: { id: string }) {
             {(
               [
                 { id: "overview" as const, label: "Overview" },
+                ...(showApplicationsTab
+                  ? [{ id: "applications" as const, label: "Applications" }]
+                  : []),
                 { id: "performance" as const, label: "Performance" },
                 { id: "content" as const, label: "Content" },
+                { id: "content_placement" as const, label: "Content Placement" },
               ] as const
             ).map((tab) => (
               <Button
@@ -531,13 +672,25 @@ export function CampaignDetailClient({ id }: { id: string }) {
           </div>
 
           {detailTab === "performance" ? (
-            <CampaignPerformancePanel campaign={campaign} />
+            <CampaignPerformancePanel campaign={campaign} role={role} />
+          ) : null}
+
+          {detailTab === "applications" && showApplicationsTab ? (
+            <CampaignApplicationsPanel campaignId={id} />
           ) : null}
 
           {detailTab === "content" ? (
             <CampaignDeliverablesSection
               campaignId={id}
               campaign={campaign}
+              role={role}
+            />
+          ) : null}
+
+          {detailTab === "content_placement" ? (
+            <CampaignContentPlacementSection
+              campaignId={id}
+              placement={campaign.content_placement}
               role={role}
             />
           ) : null}
@@ -581,6 +734,8 @@ export function CampaignDetailClient({ id }: { id: string }) {
               {campaign.content_type ?? "—"}
             </DetailBlock>
           </div>
+
+          <CampaignAeoSection campaign={campaign} />
 
           {(campaign.est_gmv != null || role === UserRole.ADMIN) && (
             <Card>
@@ -658,9 +813,21 @@ export function CampaignDetailClient({ id }: { id: string }) {
                           p.publisher_profile?.user?.name ??
                           "Publisher"}
                       </span>
-                      <Badge variant={p.accepted_at ? "secondary" : "outline"}>
-                        {p.accepted_at ? "Accepted" : "Pending acceptance"}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={p.accepted_at ? "secondary" : "outline"}>
+                          {p.accepted_at ? "Accepted" : "Pending acceptance"}
+                        </Badge>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon-sm"
+                          className="text-muted-foreground hover:text-destructive"
+                          aria-label="Remove publisher"
+                          onClick={() => setRemoveTarget(p)}
+                        >
+                          <X className="size-4" aria-hidden />
+                        </Button>
+                      </div>
                     </li>
                   ))}
                 </ul>
@@ -724,6 +891,8 @@ export function CampaignDetailClient({ id }: { id: string }) {
         </>
       ) : null}
 
+      {!isOperational || detailTab === "overview" ? (
+        <>
       <div className="grid gap-4 sm:grid-cols-2">
         <DetailBlock label="Target categories">
           <ul className="list-inside list-disc space-y-1">
@@ -735,7 +904,9 @@ export function CampaignDetailClient({ id }: { id: string }) {
         <DetailBlock label="Product SKUs">
           <ul className="list-inside list-disc space-y-1">
             {campaign.product_skus.map((s) => (
-              <li key={s}>{s}</li>
+              <li key={s} className="wrap-break-word">
+                {s}
+              </li>
             ))}
           </ul>
         </DetailBlock>
@@ -762,12 +933,12 @@ export function CampaignDetailClient({ id }: { id: string }) {
       <DetailBlock label="Commerce links">
         <ul className="space-y-2">
           {campaign.commerce_links.map((href) => (
-            <li key={href}>
+            <li key={href} className="min-w-0">
               <a
                 href={href}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-primary font-medium underline-offset-4 hover:underline"
+                className="text-primary block max-w-full font-medium wrap-anywhere underline-offset-4 hover:underline"
               >
                 {href}
               </a>
@@ -775,6 +946,19 @@ export function CampaignDetailClient({ id }: { id: string }) {
           ))}
         </ul>
       </DetailBlock>
+        </>
+      ) : null}
+
+      {!isOperational ? (
+        <>
+          <CampaignContentPlacementSection
+            campaignId={id}
+            placement={campaign.content_placement}
+            role={role}
+          />
+          <CampaignAeoSection campaign={campaign} />
+        </>
+      ) : null}
 
       <Separator />
 
@@ -802,6 +986,65 @@ export function CampaignDetailClient({ id }: { id: string }) {
           ) : null}
         </DialogContent>
       </Dialog>
+
+      <Dialog open={adminEditOpen} onOpenChange={setAdminEditOpen}>
+        <DialogContent className="max-h-[min(90vh,760px)] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit campaign</DialogTitle>
+            <DialogDescription>
+              Admins can edit a campaign at any stage. Only changed fields are saved.
+            </DialogDescription>
+          </DialogHeader>
+          {adminEditOpen ? (
+            <AdminCampaignEditForm
+              key={campaign.updated_at ?? campaign.id}
+              campaign={campaign}
+              onSuccess={() => {
+                setAdminEditOpen(false)
+                queryClient.invalidateQueries({ queryKey: campaignsQueryKeyRoot })
+                void refetch()
+              }}
+              onCancel={() => setAdminEditOpen(false)}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete this campaign?"
+        description={
+          <span>
+            Remove{" "}
+            <span className="font-medium text-foreground">{campaign.name}</span>{" "}
+            ({statusLabel(campaign.status)}) for everyone. This cannot be undone.
+          </span>
+        }
+        confirmLabel="Delete"
+        confirmVariant="destructive"
+        isPending={deleteMutation.isPending}
+        pendingLabel="Deleting…"
+        onConfirm={() => deleteMutation.mutate()}
+      />
+
+      <ConfirmDialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => !open && setRemoveTarget(null)}
+        title="Remove this publisher?"
+        description={`${
+          removeTarget?.publisher_profile?.publication_name ??
+          removeTarget?.publisher_profile?.user?.name ??
+          "This publisher"
+        } will be unassigned from the campaign.`}
+        confirmLabel="Remove"
+        confirmVariant="destructive"
+        isPending={removePublisherMutation.isPending}
+        pendingLabel="Removing…"
+        onConfirm={() => {
+          if (removeTarget) removePublisherMutation.mutate(removeTarget.publisher_profile_id)
+        }}
+      />
 
       <ConfirmDialog
         open={reviewChoice !== null}
